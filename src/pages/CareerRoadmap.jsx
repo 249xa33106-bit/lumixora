@@ -4,7 +4,8 @@ import {
   ExternalLink, Video, Play, X, Trophy, Sparkles, Flame, Clock, 
   BarChart2, Check, RefreshCw, Printer, Share2, Layers, 
   Search, CheckCircle2, ShieldCheck, Zap, Target, DollarSign,
-  Building2, BrainCircuit, Activity, Compass, Terminal, Code2, AlertCircle
+  Building2, BrainCircuit, Activity, Compass, Terminal, Code2, AlertCircle,
+  Calendar, Scale
 } from 'lucide-react';
 import { ROADMAPS } from '../data/roadmapsData';
 import { resolveLectureVideo } from '../data/roadmapVideosMap';
@@ -13,6 +14,9 @@ import { CAREER_MARKET_INTEL, COMPANY_HIRING_TRACKS } from '../data/careerMarket
 import SkillRadarGraph from '../components/career/SkillRadarGraph';
 import InteractiveSkillTree from '../components/career/InteractiveSkillTree';
 import AiSkillGapDiagnoserModal from '../components/career/AiSkillGapDiagnoserModal';
+import RoleComparisonModal from '../components/career/RoleComparisonModal';
+import { downloadRoadmapICS } from '../utils/roadmapCalendar';
+import { useToast } from '../context/ToastContext';
 
 export default function CareerRoadmap({ user, setActiveTab: setAppActiveTab }) {
   const [selectedRoadmap, setSelectedRoadmap] = useState(null);
@@ -28,6 +32,8 @@ export default function CareerRoadmap({ user, setActiveTab: setAppActiveTab }) {
   const [videoFilter, setVideoFilter] = useState('all');
   const [copiedLink, setCopiedLink] = useState(false);
   const [isDiagnoserOpen, setIsDiagnoserOpen] = useState(false);
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const { addToast } = useToast() || {};
 
   const scholarName = useMemo(() => {
     if (!user?.name && !user?.displayName) return 'Vyomra Scholar';
@@ -280,6 +286,14 @@ export default function CareerRoadmap({ user, setActiveTab: setAppActiveTab }) {
     };
   }, [progress, subProgress, videoProgress]);
 
+  const scholarXP = useMemo(() => {
+    return (globalStats.totalDaysCompleted || 0) * 50 + (globalStats.totalWatchedVideos || 0) * 30;
+  }, [globalStats]);
+
+  const scholarLevel = useMemo(() => {
+    return Math.floor(scholarXP / 300) + 1;
+  }, [scholarXP]);
+
   // Categories Filter for main overview
   const filteredRoadmaps = useMemo(() => {
     return ROADMAPS.filter(r => {
@@ -348,6 +362,18 @@ export default function CareerRoadmap({ user, setActiveTab: setAppActiveTab }) {
 
           {/* Quick Action Controls */}
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                downloadRoadmapICS(roadmap, scholarName);
+                if (addToast) addToast("30-Day study calendar downloaded! Import into Google Calendar or Apple Calendar.", "success");
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+              title="Download 30-Day schedule to calendar"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Export Calendar</span>
+            </button>
+
             <button
               onClick={() => setIsDiagnoserOpen(true)}
               className="px-3.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
@@ -1035,19 +1061,27 @@ export default function CareerRoadmap({ user, setActiveTab: setAppActiveTab }) {
 
         {/* Global Summary Dial */}
         <div className="flex items-center gap-3 bg-white/[0.03] border border-white/5 p-2 rounded-2xl">
+          <div className="px-3 py-1 flex items-center gap-2 text-amber-300 font-extrabold text-xs">
+            <Award className="w-4 h-4 text-amber-400" />
+            <div>
+              <span className="text-[9px] uppercase tracking-wider block text-gray-400 font-bold">Rank</span>
+              <span>Lvl {scholarLevel}</span>
+            </div>
+          </div>
+          <div className="h-6 w-px bg-white/10" />
           <div className="px-3 py-1 text-center">
-            <span className="text-[10px] uppercase font-bold text-gray-400">Enrolled Paths</span>
+            <span className="text-[10px] uppercase font-bold text-gray-400">Total XP</span>
+            <p className="text-base font-extrabold text-white">{scholarXP} XP</p>
+          </div>
+          <div className="h-6 w-px bg-white/10" />
+          <div className="px-3 py-1 text-center">
+            <span className="text-[10px] uppercase font-bold text-gray-400">Enrolled</span>
             <p className="text-base font-extrabold text-cyan-400">{globalStats.enrolled}</p>
           </div>
           <div className="h-6 w-px bg-white/10" />
           <div className="px-3 py-1 text-center">
             <span className="text-[10px] uppercase font-bold text-gray-400">Milestones Done</span>
             <p className="text-base font-extrabold text-emerald-400">{globalStats.totalDaysCompleted}</p>
-          </div>
-          <div className="h-6 w-px bg-white/10" />
-          <div className="px-3 py-1 text-center">
-            <span className="text-[10px] uppercase font-bold text-gray-400">Videos Watched</span>
-            <p className="text-base font-extrabold text-brand-pink">{globalStats.totalWatchedVideos}</p>
           </div>
         </div>
       </div>
@@ -1066,7 +1100,7 @@ export default function CareerRoadmap({ user, setActiveTab: setAppActiveTab }) {
               Explore interactive living skill trees with real-time compensation intelligence, prerequisite branching graphs, and direct 1-click execution across Code Arena and Test Portal.
             </p>
 
-            <div className="pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setIsDiagnoserOpen(true)}
@@ -1075,6 +1109,15 @@ export default function CareerRoadmap({ user, setActiveTab: setAppActiveTab }) {
                 <BrainCircuit className="w-4 h-4" />
                 <span>Diagnose My Skill Gaps with AI</span>
                 <ArrowRight className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsCompareOpen(true)}
+                className="px-4 py-2.5 rounded-2xl bg-white/5 hover:bg-white/10 text-white font-extrabold text-xs flex items-center gap-2 border border-white/10 transition-all cursor-pointer"
+              >
+                <Scale className="w-4 h-4 text-cyan-400" />
+                <span>Compare Tracks</span>
               </button>
             </div>
           </div>
@@ -1235,6 +1278,16 @@ export default function CareerRoadmap({ user, setActiveTab: setAppActiveTab }) {
         isOpen={isDiagnoserOpen}
         onClose={() => setIsDiagnoserOpen(false)}
         roadmap={ROADMAPS[0]}
+      />
+
+      {/* Role Comparison Modal */}
+      <RoleComparisonModal
+        isOpen={isCompareOpen}
+        onClose={() => setIsCompareOpen(false)}
+        onSelectRoadmap={(id) => {
+          setSelectedRoadmap(id);
+          setActiveTab('tree');
+        }}
       />
     </div>
   );
