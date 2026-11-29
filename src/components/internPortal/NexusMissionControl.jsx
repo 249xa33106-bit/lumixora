@@ -1,780 +1,919 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
-  Sparkles, CheckCircle2, Clock, Calendar, ArrowRight,
-  TrendingUp, Award, Users, AlertCircle, FileText, Send,
-  Vote, Video, ShieldCheck, ChevronRight, Bell, Zap, Compass, Check,
-  Edit3, Plus, X, Radio, MessageSquare, Megaphone
+  Sparkles, Calendar, ArrowRight, Award,
+  TrendingUp, Users, Send,
+  Video, ChevronRight, Compass, Check,
+  Plus, X, MessageSquare, Play, Layers,
+  ChevronDown, Box, CheckSquare, Square
 } from 'lucide-react';
+import Lumixora3DEmblemCanvas from './Lumixora3DEmblemCanvas';
 
 export default function NexusMissionControl({
   session,
   activeRole,
   onNavigateTab,
-  allottedTasks = [],
+  _allottedTasks = [],
   submissions = [],
-  selectedMissions = []
+  _selectedMissions = [],
+  isFounder: propIsFounder,
+  onOpenPostTaskModal,
+  isLightMode = false,
+  _setIsLightMode,
+  onSelectRole
 }) {
-  // Detect if current session is Founder Shaik Sowban
+  // Founder identification
   const isFounder = useMemo(() => {
-    return session?.email?.includes('sowban') || session?.role === 'founder' || session?.isFounder === true;
-  }, [session]);
+    if (propIsFounder !== undefined) return Boolean(propIsFounder);
+    const email = (session?.email || '').toLowerCase().trim();
+    const id = (session?.id || '').toLowerCase().trim();
+    return (
+      session?.isFounder === true ||
+      session?.role === 'founder' ||
+      email.includes('sowban') ||
+      email.includes('founder') ||
+      email.includes('249xa33106') ||
+      id.includes('founder') ||
+      id.includes('249xa33106')
+    );
+  }, [propIsFounder, session]);
 
-  // Dynamic Orientation Session & Poll State (Updated / Posted by Founder)
-  const [orientation, setOrientation] = useState(() => {
+  // Video modal for "The Lumixora Journey - Intern Edition"
+  const [showVideoModal, setShowVideoModal] = useState(false);
+
+  // Department dropdown toggle
+  const [showDeptDropdown, setShowDeptDropdown] = useState(false);
+
+  // Interactive Checklist states for "This Week's Focus"
+  const [checkedFocusTasks, setCheckedFocusTasks] = useState(() => {
     try {
-      const saved = localStorage.getItem('lumixora_live_orientation_session');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') {
-          // Zero out any legacy hardcoded dummy votes (14, 22, 12) so only authentic cohort votes count
-          if (Array.isArray(parsed.pollOptions)) {
-            parsed.pollOptions = parsed.pollOptions.map(opt => ({
-              ...opt,
-              baseVotes: 0
-            }));
-          }
-          return parsed;
-        }
-      }
-    } catch (_) {}
-    return {
-      mode: 'poll', // 'poll' | 'confirmed'
-      title: 'Batch 01 Official Cohort Kickoff & Founder Keynote',
-      dateTime: 'Sunday, 30 Nov 2026 · 11:00 AM – 12:15 PM IST',
-      platform: 'Google Meet',
-      meetUrl: 'https://meet.google.com/new',
-      calendarUrl: 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=Lumixora+Batch+01+Cohort+Orientation&dates=20261130T053000Z/20261130T064500Z&details=Batch+01+Kickoff+with+Founder+Shaik+Sowban&location=Google+Meet',
-      description: 'Welcome manifesto, sprint deliverables standard, and live Q&A on capstone projects and recommendation letters.',
-      status: 'Confirmed Live Session',
-      pollQuestion: 'Founder Shaik Sowban is scheduling the official Batch 01 orientation. Vote for your preferred time:',
-      pollStatus: 'Poll is open',
-      pollOptions: [
-        { id: 'sat_6pm', label: 'Saturday · 6:00 PM IST', baseVotes: 0 },
-        { id: 'sun_11am', label: 'Sunday · 11:00 AM IST', baseVotes: 0 },
-        { id: 'sun_5pm', label: 'Sunday · 5:00 PM IST', baseVotes: 0 }
-      ]
-    };
-  });
-
-  // Modal State for Founder Orientation & Meeting Manager
-  const [orientationModalOpen, setOrientationModalOpen] = useState(false);
-  const [orientationForm, setOrientationForm] = useState(orientation);
-
-  // Real Cohort Availability Poll State (persisted & aggregated)
-  const [cohortVotes, setCohortVotes] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lumixora_cohort_poll_votes');
+      const saved = localStorage.getItem(`lumixora_focus_tasks_${session?.id || 'guest'}`);
       return saved ? JSON.parse(saved) : {};
-    } catch (_) {
+    } catch {
       return {};
     }
   });
 
-  const pollSelected = session?.id ? cohortVotes[session.id] || '' : '';
-
-  const handleVote = (optionId) => {
-    if (!session?.id) return;
-    const updated = { ...cohortVotes, [session.id]: optionId };
-    setCohortVotes(updated);
+  const toggleFocusTask = (taskId) => {
+    const next = { ...checkedFocusTasks, [taskId]: !checkedFocusTasks[taskId] };
+    setCheckedFocusTasks(next);
     try {
-      localStorage.setItem('lumixora_cohort_poll_votes', JSON.stringify(updated));
-    } catch (_) {}
+      localStorage.setItem(`lumixora_focus_tasks_${session?.id || 'guest'}`, JSON.stringify(next));
+    } catch {}
   };
-
-  const handleSaveOrientation = (e) => {
-    if (e) e.preventDefault();
-    setOrientation(orientationForm);
-    try {
-      localStorage.setItem('lumixora_live_orientation_session', JSON.stringify(orientationForm));
-      window.dispatchEvent(new Event('lumixora_orientation_updated'));
-    } catch (_) {}
-    setOrientationModalOpen(false);
-  };
-
-  // Dynamic Founder Notice State
-  const [founderNotice, setFounderNotice] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lumixora_founder_broadcast_notice');
-      if (saved) return JSON.parse(saved);
-    } catch (_) {}
-    return {
-      badge: 'Founder Notice · Nov 2026',
-      author: 'From Shaik Sowban',
-      message: '"Welcome Batch 01 Cohort! Orientation scheduling is open. Review your department workspace and use the official deliverable template to prepare your sprint work."'
-    };
-  });
-
-  const [noticeModalOpen, setNoticeModalOpen] = useState(false);
-  const [noticeForm, setNoticeForm] = useState(founderNotice);
-
-  const handleSaveNotice = (e) => {
-    if (e) e.preventDefault();
-    setFounderNotice(noticeForm);
-    try {
-      localStorage.setItem('lumixora_founder_broadcast_notice', JSON.stringify(noticeForm));
-    } catch (_) {}
-    setNoticeModalOpen(false);
-  };
-
-  // Department mission briefs
-  const DEPARTMENT_MISSIONS = {
-    marketing: {
-      title: 'Make Lumixora discoverable.',
-      subtitle: 'Complete any 2 of your 3 weekly tasks to drive viral campus adoption.',
-      keyResult: 'Expand GPREC & Rayalaseema campus reach through structured student outreach.',
-      week: 'Week 01'
-    },
-    research: {
-      title: 'Map EdTech moats & user intent.',
-      subtitle: 'Analyze competitor architectures and synthesize student pain points.',
-      keyResult: 'Deliver competitive moat matrix across top 10 EdTech ecosystems.',
-      week: 'Week 01'
-    },
-    content_creation: {
-      title: 'Build the visual identity of Lumixora.',
-      subtitle: 'Produce high-converting visual media, explainer walkthroughs and design assets.',
-      keyResult: 'Publish flagship product preview and student community reels.',
-      week: 'Week 01'
-    },
-    software_testing: {
-      title: 'Achieve zero-defect production reliability.',
-      subtitle: 'Execute deep E2E audits, API validations and S1-S4 severity regression matrices.',
-      keyResult: 'Validate critical user journeys across auth, code editor and placement radar.',
-      week: 'Week 01'
-    }
-  };
-
-  const currentMission = DEPARTMENT_MISSIONS[activeRole?.id] || DEPARTMENT_MISSIONS.marketing;
 
   // Real-time calculation of authentic stats
   const completedCount = submissions.filter(s => s.status === 'approved' || (s.score && Number(s.score) >= 70)).length;
   const submittedCount = submissions.length;
-  const tasksDisplay = `${completedCount}/2`;
-  const progressPercent = Math.min(100, Math.round((completedCount / 2) * 100));
+  const tasksDisplay = `${completedCount} / 2`;
+  const deliverablesPercent = Math.min(100, Math.round((completedCount / 2) * 100));
 
-  // Real Performance Index derived from evaluated deliverables
-  const evaluatedSubmissions = submissions.filter(s => s.score !== null && s.score !== undefined && !isNaN(Number(s.score)));
-  const hasEvaluations = evaluatedSubmissions.length > 0;
-  const performanceScore = hasEvaluations
-    ? Math.round(evaluatedSubmissions.reduce((sum, s) => sum + Number(s.score), 0) / evaluatedSubmissions.length)
-    : (submittedCount > 0 ? 'In Review' : '—');
+  // 4 Department Tracks Specification
+  const ALL_DEPARTMENTS = [
+    {
+      id: 'software_testing',
+      name: 'Software Testing',
+      shortTitle: 'Software Testing',
+      leadName: 'Shaik Sowban',
+      leadRole: 'Founder & System Architect',
+      leadAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+      badge: 'Engineering Track',
+      color: '#18B8AC',
+      focusTasks: [
+        { id: 'st_task_1', title: 'Test assigned module and report issues', priority: 'High', priorityColor: '#F5D6A8' },
+        { id: 'st_task_2', title: 'Create a test scenario & documentation', priority: 'Medium', priorityColor: '#18B8AC' }
+      ]
+    },
+    {
+      id: 'research',
+      name: 'Research & Architecture',
+      shortTitle: 'Research',
+      leadName: 'Shaik Sowban',
+      leadRole: 'Founder & Principal Researcher',
+      leadAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+      badge: 'Product Strategy Track',
+      color: '#8B5CF6',
+      focusTasks: [
+        { id: 'rs_task_1', title: 'Analyze Top 10 EdTech competitive moats', priority: 'High', priorityColor: '#F5D6A8' },
+        { id: 'rs_task_2', title: 'Synthesize student placement retention loops', priority: 'Medium', priorityColor: '#18B8AC' }
+      ]
+    },
+    {
+      id: 'marketing',
+      name: 'Campus Marketing',
+      shortTitle: 'Marketing',
+      leadName: 'Shaik Sowban',
+      leadRole: 'Founder & Growth Director',
+      leadAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
+      badge: 'Growth Track',
+      color: '#F59E0B',
+      focusTasks: [
+        { id: 'mk_task_1', title: 'Coordinate Rayalaseema campus ambassador drive', priority: 'High', priorityColor: '#F5D6A8' },
+        { id: 'mk_task_2', title: 'Draft weekly outreach sprint newsletter', priority: 'Medium', priorityColor: '#18B8AC' }
+      ]
+    },
+    {
+      id: 'content_creation',
+      name: 'Content Creation',
+      shortTitle: 'Content Creation',
+      leadName: 'Shaik Sowban',
+      leadRole: 'Founder & Creative Director',
+      leadAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
+      badge: 'Media Track',
+      color: '#EC4899',
+      focusTasks: [
+        { id: 'cc_task_1', title: 'Produce Lumixora 60s feature showcase reel', priority: 'High', priorityColor: '#F5D6A8' },
+        { id: 'cc_task_2', title: 'Design student community announcement visual kit', priority: 'Medium', priorityColor: '#18B8AC' }
+      ]
+    }
+  ];
 
-  const performanceSubtext = hasEvaluations
-    ? (performanceScore >= 90 ? 'High Distinction · LOR On Track' : performanceScore >= 80 ? 'Distinction · Passing Grade' : 'Passing Grade')
-    : (submittedCount > 0 ? 'Founder Evaluation In Progress' : 'Pending Sprint 01 Deliverables');
+  const currentDept = ALL_DEPARTMENTS.find(d => d.id === activeRole?.id) || ALL_DEPARTMENTS[0];
+  const focusTasks = currentDept.focusTasks;
+
+  // Real-time timeline calculations (Week 01 starts Dec 1, 2026)
+  const timelineStages = [
+    {
+      id: 'allocation',
+      title: 'Task Allocation',
+      date: 'Dec 1',
+      status: 'completed',
+      detail: 'Sprint tasks allotted across all 4 departments'
+    },
+    {
+      id: 'in_progress',
+      title: 'In Progress',
+      date: 'Dec 1 – Dec 6',
+      status: 'active',
+      detail: 'Complete 2 out of 3 assigned deliverables'
+    },
+    {
+      id: 'submission',
+      title: 'Submission',
+      date: 'Dec 6',
+      status: submittedCount >= 2 ? 'completed' : 'upcoming',
+      detail: 'Deliverable links submitted to review vault'
+    },
+    {
+      id: 'evaluation',
+      title: 'Evaluation',
+      date: 'Dec 7',
+      status: completedCount >= 2 ? 'completed' : 'upcoming',
+      detail: 'Founder Shaik Sowban rubric assessment & score'
+    }
+  ];
+
+  // Colors mapping based on theme
+  const theme = {
+    bg: isLightMode ? '#F4F7F6' : '#071C20',
+    surface: isLightMode ? '#E8EFEB' : '#102B30',
+    card: isLightMode ? '#FFFFFF' : '#15363A',
+    cardInner: isLightMode ? '#F6FAF8' : '#0D2529',
+    accentTeal: isLightMode ? '#0E847B' : '#18B8AC',
+    accentChampagne: isLightMode ? '#C99450' : '#F5D6A8',
+    textPrimary: isLightMode ? '#0D2529' : '#F8F6F0',
+    textSecondary: isLightMode ? '#4D6D70' : '#A1B8B9',
+    border: isLightMode ? '#D0DFDE' : '#29494C',
+    borderHover: isLightMode ? '#A9C4C2' : '#3C6468',
+  };
 
   return (
-    <div className="space-y-6 animate-fade-in font-sans">
-      {/* ── TOP HERO BANNER: Editorial Clean Startup Grade ── */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0c101a] via-[#090d16] to-[#06080e] border border-white/10 p-6 sm:p-8 shadow-2xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none" />
-        <div className="absolute bottom-0 left-1/3 w-80 h-80 bg-purple-500/10 rounded-full blur-[100px] pointer-events-none" />
+    <div
+      className="space-y-6 transition-colors duration-300 font-sans pb-12"
+      style={{ color: theme.textPrimary }}
+    >
+      {/* ── 1. HERO SECTION: 3D Innovation Studio ── */}
+      <section
+        className="relative overflow-hidden rounded-3xl p-6 sm:p-8 lg:p-10 transition-all duration-300"
+        style={{
+          backgroundColor: theme.surface,
+          border: `1px solid ${theme.border}`,
+          boxShadow: '0 20px 40px -15px rgba(0,0,0,0.45)'
+        }}
+      >
+        {/* Natural Atmospheric Ambient Lighting Backdrops */}
+        <div
+          className="absolute -top-24 -left-24 w-96 h-96 rounded-full blur-[140px] pointer-events-none opacity-40"
+          style={{ backgroundColor: theme.accentTeal }}
+        />
+        <div
+          className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full blur-[140px] pointer-events-none opacity-30"
+          style={{ backgroundColor: theme.accentChampagne }}
+        />
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-bold tracking-wider uppercase text-cyan-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-              <span>VYOMRA / LUMIXORA NEXUS</span>
-              <span className="text-white/30">•</span>
-              <span className="text-white/80">{activeRole?.shortTitle || 'Engineering'} Department · {currentMission.week}</span>
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          {/* Left Column: Headline, Subtitle, & Executive Actions */}
+          <div className="lg:col-span-7 space-y-6">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-mono font-bold tracking-wider"
+              style={{
+                backgroundColor: isLightMode ? 'rgba(14,132,123,0.1)' : 'rgba(24,184,172,0.12)',
+                borderColor: theme.accentTeal,
+                color: theme.accentTeal
+              }}
+            >
+              <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: theme.accentTeal }} />
+              <span>Intern Command Center</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight">
-              Your journey starts here.
-            </h1>
-            <p className="text-sm text-slate-400 max-w-xl">
-              Welcome to the digital engine room of Lumixora. Where talent becomes impact through real startup engineering, live user feedback, and verifiable contribution credit.
-            </p>
-          </div>
 
-          {/* Quick Intern Profile Card */}
-          <div className="flex items-center gap-3 bg-white/[0.04] border border-white/10 p-3.5 rounded-2xl backdrop-blur-md self-start md:self-auto shrink-0">
-            <div className={`w-12 h-12 rounded-xl bg-gradient-to-tr ${activeRole?.gradient || 'from-cyan-500 to-blue-600'} flex items-center justify-center text-white font-black text-base shadow-lg shadow-cyan-500/20`}>
-              {session?.name ? session.name.substring(0, 2).toUpperCase() : 'LX'}
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-white">{session?.name || 'Intern Scholar'}</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-slate-300 font-bold">
-                  {session?.id || 'LMX-B01'}
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {activeRole?.shortTitle} Intern • <span className="text-emerald-400 font-semibold">Batch 01 Active</span>
+            <div className="space-y-3">
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-[1.15]" style={{ color: theme.textPrimary }}>
+                Build • Collaborate • <span style={{ color: theme.accentTeal }} className="italic font-serif">Deliver</span>
+              </h1>
+              <p className="text-sm sm:text-base max-w-xl leading-relaxed" style={{ color: theme.textSecondary }}>
+                The unified intern workspace to plan, work, submit, and grow with Lumixora.
               </p>
             </div>
+
+            {/* Actions: Post Weekly Task (Founder) & Explore Workspace */}
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              {isFounder ? (
+                <button
+                  onClick={onOpenPostTaskModal}
+                  className="px-6 py-3 rounded-full font-bold text-sm flex items-center gap-2 transition-all cursor-pointer shadow-lg hover:brightness-105 active:scale-95"
+                  style={{
+                    backgroundColor: theme.accentChampagne,
+                    color: '#071C20',
+                    boxShadow: '0 8px 24px -6px rgba(245,214,168,0.3)'
+                  }}
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>Post Weekly Task</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => onNavigateTab('weekly_missions')}
+                  className="px-6 py-3 rounded-full font-bold text-sm flex items-center gap-2 transition-all cursor-pointer shadow-lg hover:brightness-105 active:scale-95"
+                  style={{
+                    backgroundColor: theme.accentChampagne,
+                    color: '#071C20',
+                    boxShadow: '0 8px 24px -6px rgba(245,214,168,0.3)'
+                  }}
+                >
+                  <Sparkles className="w-4 h-4 stroke-[2.5]" />
+                  <span>Submit Weekly Mission</span>
+                </button>
+              )}
+
+              <button
+                onClick={() => onNavigateTab('department_workspace')}
+                className="px-6 py-3 rounded-full font-semibold text-sm flex items-center gap-2 border transition-all cursor-pointer hover:bg-white/5 active:scale-95"
+                style={{
+                  backgroundColor: isLightMode ? '#FFFFFF' : 'rgba(21,54,58,0.5)',
+                  borderColor: theme.border,
+                  color: theme.textPrimary
+                }}
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Explore Workspace</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Right Column: Real 3D Emblem WebGL Experience */}
+          <div className="lg:col-span-5 flex items-center justify-center relative">
+            <Lumixora3DEmblemCanvas isLightMode={isLightMode} />
           </div>
         </div>
+      </section>
 
-        {/* ── 3 METRIC PILLARS (100% REAL DYNAMIC DATA) ── */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-6 pt-6 border-t border-white/10">
-          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 hover:border-white/15 transition-all">
-            <div className="flex items-center justify-between text-xs text-slate-400 font-semibold">
-              <span>Tasks completed</span>
-              <CheckCircle2 className={`w-4 h-4 ${completedCount >= 2 ? 'text-emerald-400' : 'text-slate-500'}`} />
+      {/* ── 2. PERFORMANCE OVERVIEW: 4 Dimensional Metric Cards ── */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Metric 1: Scholars */}
+        <div
+          className="p-5 rounded-2xl border transition-all hover:-translate-y-0.5 duration-200"
+          style={{
+            backgroundColor: theme.card,
+            borderColor: theme.border,
+            boxShadow: '0 8px 20px -8px rgba(0,0,0,0.3)'
+          }}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{
+                backgroundColor: isLightMode ? 'rgba(14,132,123,0.12)' : 'rgba(24,184,172,0.15)',
+                color: theme.accentTeal
+              }}
+            >
+              <Users className="w-5 h-5" />
             </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl sm:text-3xl font-black text-white tracking-tight">{tasksDisplay}</span>
-              <span className="text-[11px] text-slate-500 font-medium">Sprint requirement</span>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1 font-medium flex items-center gap-1">
-              <span>{completedCount >= 2 ? 'Week 01 quota fulfilled' : `${2 - completedCount} more needed this sprint`}</span>
-            </p>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 hover:border-white/15 transition-all">
-            <div className="flex items-center justify-between text-xs text-slate-400 font-semibold">
-              <span>Internship progress</span>
-              <TrendingUp className="w-4 h-4 text-cyan-400" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl sm:text-3xl font-black text-white tracking-tight">{progressPercent}%</span>
-              <span className="text-[11px] text-slate-500 font-medium">Week 01 Goal</span>
-            </div>
-            <div className="w-full bg-white/10 h-1.5 rounded-full mt-2 overflow-hidden">
-              <div
-                className="bg-gradient-to-r from-cyan-400 to-blue-500 h-full rounded-full transition-all duration-500"
-                style={{ width: `${progressPercent}%` }}
+            {/* Sparkline curve preview */}
+            <svg className="w-14 h-6 overflow-visible" viewBox="0 0 56 24">
+              <path
+                d="M 2 18 Q 14 20, 24 10 T 44 8 T 54 4"
+                fill="none"
+                stroke={theme.accentTeal}
+                strokeWidth="2.5"
+                strokeLinecap="round"
               />
-            </div>
+            </svg>
           </div>
-
-          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 hover:border-white/15 transition-all">
-            <div className="flex items-center justify-between text-xs text-slate-400 font-semibold">
-              <span>Performance</span>
-              <Award className="w-4 h-4 text-purple-400" />
+          <div className="space-y-0.5">
+            <div className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color: theme.textPrimary }}>
+              20
             </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl sm:text-3xl font-black text-purple-300 tracking-tight">{performanceScore}</span>
-              {hasEvaluations && <span className="text-[11px] text-slate-500 font-medium">/ 100 Index</span>}
+            <div className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
+              Selected Scholars
             </div>
-            <p className="text-[11px] text-purple-300/90 mt-1 font-semibold flex items-center gap-1">
-              <span>{performanceSubtext}</span>
-            </p>
+            <div className="text-[11px] font-mono font-bold pt-1 flex items-center gap-1" style={{ color: theme.accentTeal }}>
+              <span>Batch 01 Active Cohort</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* ── YOUR CURRENT MISSION CARD ── */}
-      <div className="rounded-3xl bg-[#0a0e18] border border-white/10 p-6 sm:p-7 shadow-xl space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-black uppercase tracking-wider text-cyan-400">YOUR CURRENT MISSION</span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 font-mono font-bold border border-cyan-500/30">
-                Active Sprint
-              </span>
+        {/* Metric 2: Departments */}
+        <div
+          className="p-5 rounded-2xl border transition-all hover:-translate-y-0.5 duration-200"
+          style={{
+            backgroundColor: theme.card,
+            borderColor: theme.border,
+            boxShadow: '0 8px 20px -8px rgba(0,0,0,0.3)'
+          }}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{
+                backgroundColor: isLightMode ? 'rgba(201,148,80,0.15)' : 'rgba(245,214,168,0.15)',
+                color: theme.accentChampagne
+              }}
+            >
+              <Layers className="w-5 h-5" />
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-white">
-              {currentMission.title}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-300">
-              {currentMission.subtitle}
-            </p>
           </div>
-
-          <button
-            onClick={() => onNavigateTab('weekly_missions')}
-            className="px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs flex items-center gap-2 transition-all cursor-pointer shadow-lg shadow-cyan-500/20 shrink-0 self-start sm:self-auto"
-          >
-            <span>Choose Your Missions</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          <div className="space-y-0.5">
+            <div className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color: theme.textPrimary }}>
+              4
+            </div>
+            <div className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
+              Departments
+            </div>
+            <div className="text-[11px] font-mono pt-1" style={{ color: theme.textSecondary }}>
+              Testing • Research • Mkting • Content
+            </div>
+          </div>
         </div>
 
-        {/* Mission Progress Bar & Details */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-bold">
-              <span className="text-slate-300">Sprint Goal Completion</span>
-              <span className="text-cyan-400">{progressPercent}% completed ({completedCount}/2)</span>
+        {/* Metric 3: Active Sprint */}
+        <div
+          className="p-5 rounded-2xl border transition-all hover:-translate-y-0.5 duration-200"
+          style={{
+            backgroundColor: theme.card,
+            borderColor: theme.border,
+            boxShadow: '0 8px 20px -8px rgba(0,0,0,0.3)'
+          }}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{
+                backgroundColor: isLightMode ? 'rgba(14,132,123,0.12)' : 'rgba(24,184,172,0.15)',
+                color: theme.accentTeal
+              }}
+            >
+              <Calendar className="w-5 h-5" />
             </div>
-            <div className="w-full bg-white/10 h-2.5 rounded-full overflow-hidden">
-              <div
-                className="bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-500 h-full rounded-full transition-all duration-500"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              <strong>Target Output:</strong> {currentMission.keyResult}
-            </p>
+            <span
+              className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider"
+              style={{
+                backgroundColor: isLightMode ? 'rgba(14,132,123,0.15)' : 'rgba(24,184,172,0.2)',
+                color: theme.accentTeal,
+                border: `1px solid ${theme.accentTeal}`
+              }}
+            >
+              Live
+            </span>
           </div>
-
-          {/* Upcoming Orientation: Interactive Poll OR Confirmed Session (Founder Configurable) */}
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-purple-500/15 via-indigo-500/10 to-transparent border border-purple-500/30 space-y-3 shadow-lg relative overflow-hidden">
-            
-            {/* Header with Title and Mode Badge / Founder Edit Button */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-purple-400" />
-                <span className="text-xs font-bold text-white">Upcoming Orientation</span>
-              </div>
-              
-              <div className="flex items-center gap-2">
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full font-mono flex items-center gap-1 ${
-                  orientation.mode === 'confirmed'
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                    : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                }`}>
-                  {orientation.mode === 'confirmed' ? (
-                    <>
-                      <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                      <span>{orientation.status || 'Confirmed Live Session'}</span>
-                    </>
-                  ) : (
-                    <span>{orientation.pollStatus || 'Poll is open'}</span>
-                  )}
-                </span>
-
-                {/* Founder Edit / Post Button */}
-                {isFounder && (
-                  <button
-                    onClick={() => {
-                      setOrientationForm(orientation);
-                      setOrientationModalOpen(true);
-                    }}
-                    className="p-1 px-2 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/40 text-[10px] font-black flex items-center gap-1 cursor-pointer transition-all"
-                    title="Founder: Update or Post Orientation & Poll details"
-                  >
-                    <Edit3 className="w-3 h-3" />
-                    <span>Update / Post</span>
-                  </button>
-                )}
-              </div>
+          <div className="space-y-0.5">
+            <div className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color: theme.textPrimary }}>
+              Week 01
             </div>
+            <div className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
+              Active Sprint
+            </div>
+            <div className="text-[11px] font-mono pt-1" style={{ color: theme.textSecondary }}>
+              Dec 1 – Dec 7, 2026
+            </div>
+          </div>
+        </div>
 
-            {/* ── MODE A: INTERACTIVE AVAILABILITY POLL ── */}
-            {orientation.mode === 'poll' ? (
+        {/* Metric 4: Sprint Deliverables */}
+        <div
+          className="p-5 rounded-2xl border transition-all hover:-translate-y-0.5 duration-200"
+          style={{
+            backgroundColor: theme.card,
+            borderColor: theme.border,
+            boxShadow: '0 8px 20px -8px rgba(0,0,0,0.3)'
+          }}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{
+                backgroundColor: isLightMode ? 'rgba(14,132,123,0.12)' : 'rgba(24,184,172,0.15)',
+                color: theme.accentTeal
+              }}
+            >
+              <Box className="w-5 h-5" />
+            </div>
+            {/* Circular progress badge */}
+            <div
+              className="w-7 h-7 rounded-full border-2 flex items-center justify-center text-[10px] font-mono font-bold"
+              style={{
+                borderColor: completedCount >= 2 ? theme.accentTeal : theme.border,
+                color: completedCount >= 2 ? theme.accentTeal : theme.textSecondary
+              }}
+            >
+              {deliverablesPercent}%
+            </div>
+          </div>
+          <div className="space-y-0.5">
+            <div className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color: theme.textPrimary }}>
+              {tasksDisplay}
+            </div>
+            <div className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
+              Sprint Deliverables
+            </div>
+            <div className="text-[11px] font-mono pt-1" style={{ color: completedCount >= 2 ? theme.accentTeal : theme.accentChampagne }}>
+              {completedCount >= 2 ? 'Sprint quota fulfilled ✓' : `${2 - completedCount} more needed this week`}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── 3. MIDDLE BENTO ROW + SPRINT TIMELINE WIDGET ── */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left Column (8 cols): 3 Bento Workspace Cards */}
+        <div className="lg:col-span-8 space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {/* Card A: Your Department */}
+            <div
+              className="p-5 rounded-2xl border flex flex-col justify-between space-y-4 relative"
+              style={{
+                backgroundColor: theme.card,
+                borderColor: theme.border,
+                boxShadow: '0 8px 20px -8px rgba(0,0,0,0.3)'
+              }}
+            >
               <div className="space-y-3">
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  {orientation.pollQuestion || 'Founder Shaik Sowban is scheduling the official Batch 01 orientation. Vote for your preferred time:'}
-                </p>
+                <div className="flex items-center justify-between">
+                  <div
+                    className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-mono font-black"
+                    style={{
+                      backgroundColor: isLightMode ? 'rgba(14,132,123,0.12)' : 'rgba(24,184,172,0.15)',
+                      color: theme.accentTeal
+                    }}
+                  >
+                    &lt;/&gt;
+                  </div>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full"
+                    style={{
+                      backgroundColor: isLightMode ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)',
+                      color: theme.textSecondary
+                    }}
+                  >
+                    {currentDept.badge}
+                  </span>
+                </div>
 
-                <div className="space-y-1.5">
-                  {(orientation.pollOptions || []).map((opt) => {
-                    const extraVotes = Object.values(cohortVotes).filter(v => v === opt.id).length;
-                    const totalVotes = (opt.baseVotes || 0) + extraVotes;
-                    const isMyVote = pollSelected === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleVote(opt.id)}
-                        className={`w-full p-2.5 rounded-xl text-left text-xs font-medium transition-all flex items-center justify-between cursor-pointer border ${
-                          isMyVote
-                            ? 'bg-purple-500/25 border-purple-400 text-white font-bold shadow-md shadow-purple-500/15'
-                            : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
-                        }`}
+                <div className="space-y-1">
+                  <span className="text-xs font-medium uppercase tracking-wider font-mono" style={{ color: theme.textSecondary }}>
+                    Your Department
+                  </span>
+                  {/* Department Switcher Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={() => setShowDeptDropdown(!showDeptDropdown)}
+                      className="text-lg font-black flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
+                      style={{ color: theme.textPrimary }}
+                    >
+                      <span>{currentDept.name}</span>
+                      <ChevronDown className="w-4 h-4 text-slate-400" />
+                    </button>
+
+                    {showDeptDropdown && (
+                      <div
+                        className="absolute top-full left-0 mt-2 w-64 rounded-xl border p-2 z-30 shadow-2xl backdrop-blur-xl space-y-1"
+                        style={{
+                          backgroundColor: isLightMode ? '#FFFFFF' : '#102B30',
+                          borderColor: theme.border
+                        }}
                       >
-                        <span className="flex items-center gap-2.5">
-                          <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
-                            isMyVote ? 'border-purple-400 bg-purple-400' : 'border-white/30'
-                          }`}>
-                            {isMyVote && <span className="w-1.5 h-1.5 rounded-full bg-slate-950" />}
+                        {ALL_DEPARTMENTS.map(d => (
+                          <button
+                            key={d.id}
+                            onClick={() => {
+                              if (onSelectRole) onSelectRole(d);
+                              setShowDeptDropdown(false);
+                            }}
+                            className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-between ${
+                              currentDept.id === d.id ? 'bg-white/10' : 'hover:bg-white/5'
+                            }`}
+                            style={{ color: currentDept.id === d.id ? theme.accentTeal : theme.textPrimary }}
+                          >
+                            <span>{d.name}</span>
+                            {currentDept.id === d.id && <Check className="w-3.5 h-3.5" />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Mentor Block Footer */}
+              <div
+                className="pt-3 border-t flex items-center justify-between"
+                style={{ borderColor: isLightMode ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)' }}
+              >
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className="w-8 h-8 rounded-full border-2 overflow-hidden flex items-center justify-center font-bold text-xs"
+                    style={{ borderColor: theme.accentChampagne, backgroundColor: theme.accentChampagne, color: '#071C20' }}
+                  >
+                    SS
+                  </div>
+                  <div>
+                    <span className="text-xs font-bold block" style={{ color: theme.textPrimary }}>
+                      {currentDept.leadName}
+                    </span>
+                    <span className="text-[10px] font-mono block" style={{ color: theme.textSecondary }}>
+                      Department Mentor
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => onNavigateTab('ai_mentor')}
+                  className="px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer hover:bg-white/5"
+                  style={{
+                    borderColor: theme.border,
+                    color: theme.textPrimary
+                  }}
+                >
+                  <MessageSquare className="w-3 h-3 text-cyan-400" />
+                  <span>Chat</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Card B: This Week's Focus */}
+            <div
+              className="p-5 rounded-2xl border flex flex-col justify-between space-y-4"
+              style={{
+                backgroundColor: theme.card,
+                borderColor: theme.border,
+                boxShadow: '0 8px 20px -8px rgba(0,0,0,0.3)'
+              }}
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <button
+                    onClick={() => onNavigateTab('weekly_missions')}
+                    className="flex items-center gap-2 font-black text-sm hover:underline cursor-pointer"
+                    style={{ color: theme.textPrimary }}
+                  >
+                    <span className="text-base">🎯</span>
+                    <span>This Week's Focus</span>
+                    <ArrowRight className="w-3.5 h-3.5" style={{ color: theme.accentTeal }} />
+                  </button>
+                  <span className="text-[10px] font-mono" style={{ color: theme.textSecondary }}>
+                    2 tasks required
+                  </span>
+                </div>
+
+                {/* Focus Tasks Checklist */}
+                <div className="space-y-2.5">
+                  {focusTasks.map(task => {
+                    const isChecked = Boolean(checkedFocusTasks[task.id]);
+                    return (
+                      <div
+                        key={task.id}
+                        onClick={() => toggleFocusTask(task.id)}
+                        className="p-2.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all hover:bg-white/5"
+                        style={{
+                          backgroundColor: isLightMode ? '#F9FBFA' : '#0D2529',
+                          borderColor: isChecked ? theme.accentTeal : theme.border
+                        }}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {isChecked ? (
+                            <CheckSquare className="w-4 h-4 shrink-0" style={{ color: theme.accentTeal }} />
+                          ) : (
+                            <Square className="w-4 h-4 shrink-0 text-slate-500" />
+                          )}
+                          <span
+                            className={`text-xs font-semibold leading-snug truncate ${isChecked ? 'line-through opacity-60' : ''}`}
+                            style={{ color: theme.textPrimary }}
+                          >
+                            {task.title}
                           </span>
-                          <span>{opt.label}</span>
+                        </div>
+                        <span
+                          className="px-2 py-0.5 rounded text-[10px] font-mono font-bold shrink-0"
+                          style={{
+                            backgroundColor: task.priority === 'High' ? 'rgba(245,214,168,0.2)' : 'rgba(24,184,172,0.2)',
+                            color: task.priority === 'High' ? theme.accentChampagne : theme.accentTeal
+                          }}
+                        >
+                          {task.priority}
                         </span>
-                        <span className="text-[11px] font-mono font-bold text-slate-400">
-                          {totalVotes} {totalVotes === 1 ? 'vote' : 'votes'}
-                        </span>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
-
-                {pollSelected ? (
-                  <p className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Your vote is confirmed for {orientation.pollOptions.find(o => o.id === pollSelected)?.label || 'this slot'}!</span>
-                  </p>
-                ) : (
-                  <p className="text-[11px] text-amber-400/90 font-medium">
-                    Select your preferred slot to help finalize the meeting time.
-                  </p>
-                )}
               </div>
-            ) : (
-              /* ── MODE B: CONFIRMED LIVE ORIENTATION SESSION ── */
-              <div className="space-y-3">
-                <div>
-                  <h4 className="text-sm font-extrabold text-white">
-                    {orientation.title || 'Batch 01 Official Cohort Kickoff & Founder Keynote'}
-                  </h4>
-                  <p className="text-[11px] text-purple-300 font-semibold mt-0.5">
-                    {orientation.dateTime || 'Sunday, 30 Nov 2026 · 11:00 AM – 12:15 PM IST'}
-                  </p>
-                </div>
 
-                <div className="p-2.5 rounded-xl bg-black/40 border border-white/10 text-[11px] text-gray-300 space-y-1">
-                  <div className="flex items-center justify-between text-gray-400 text-[10px] font-mono">
-                    <span>HOST: {orientation.host || 'Shaik Sowban (Founder)'}</span>
-                    <span>PLATFORM: {orientation.platform || 'Google Meet'}</span>
-                  </div>
-                  <p className="text-gray-300 text-[11px] leading-relaxed">
-                    {orientation.description || 'Welcome manifesto, sprint deliverables standard, and live Q&A on capstone projects and recommendation letters.'}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 pt-1">
-                  <a
-                    href={orientation.meetUrl || 'https://meet.google.com/new'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 py-2 px-3 rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-black text-xs flex items-center justify-center gap-1.5 transition-all shadow-md shadow-purple-500/20 cursor-pointer"
-                  >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Join Google Meet</span>
-                  </a>
-                  <a
-                    href={orientation.calendarUrl || 'https://calendar.google.com'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs flex items-center justify-center gap-1 border border-white/10 transition-all cursor-pointer"
-                    title="Add to Google Calendar"
-                  >
-                    <Calendar className="w-3.5 h-3.5 text-gray-300" />
-                    <span>Add to Cal</span>
-                  </a>
-                </div>
+              <div className="pt-2 flex items-center justify-between text-[11px] font-mono" style={{ color: theme.textSecondary }}>
+                <span>Sprint progress: {completedCount}/2 verified</span>
+                <button
+                  onClick={() => onNavigateTab('weekly_missions')}
+                  className="font-bold hover:underline"
+                  style={{ color: theme.accentTeal }}
+                >
+                  View all missions →
+                </button>
               </div>
-            )}
+            </div>
+          </div>
+
+          {/* Card C: The Lumixora Journey (Intern Edition Media Showcase) */}
+          <div
+            className="relative overflow-hidden rounded-2xl border p-6 sm:p-7 shadow-xl flex flex-col justify-between min-h-[190px] group cursor-pointer"
+            onClick={() => setShowVideoModal(true)}
+            style={{
+              borderColor: theme.border,
+              background: `linear-gradient(135deg, rgba(7,28,32,0.85) 0%, rgba(16,43,48,0.7) 100%), url('https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=1200&auto=format&fit=crop&q=80') center/cover no-repeat`
+            }}
+          >
+            <div className="relative z-10 space-y-1 max-w-md">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-300 bg-cyan-950/60 px-2 py-0.5 rounded border border-cyan-500/30">
+                Flagship Documentary · Batch 01
+              </span>
+              <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                The Lumixora Journey
+              </h3>
+              <p className="text-xs text-slate-300 font-mono">
+                Intern Edition • Build. Collaborate. Deliver.
+              </p>
+            </div>
+
+            {/* Play Button Indicator */}
+            <div className="relative z-10 flex items-center gap-3 pt-4">
+              <div
+                className="w-12 h-12 rounded-full flex items-center justify-center transition-all group-hover:scale-110 shadow-lg shadow-cyan-500/30"
+                style={{ backgroundColor: theme.accentChampagne, color: '#071C20' }}
+              >
+                <Play className="w-5 h-5 fill-current ml-0.5" />
+              </div>
+              <span className="text-xs font-bold text-white group-hover:underline">
+                Watch Orientation Keynote (4 mins)
+              </span>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* ── QUICK ACTION TILES: Apple-inspired modular grid ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        {[
-          {
-            tab: 'weekly_missions',
-            label: 'Mission Board',
-            sub: 'Select 2 weekly tasks',
-            icon: Compass,
-            color: 'text-cyan-400',
-            bg: 'hover:border-cyan-500/40'
-          },
-          {
-            tab: 'department_workspace',
-            label: 'Department Suite',
-            sub: `${activeRole?.shortTitle} Tools`,
-            icon: Users,
-            color: 'text-purple-400',
-            bg: 'hover:border-purple-500/40'
-          },
-          {
-            tab: 'submission_studio',
-            label: 'Submission Studio',
-            sub: 'Upload Drive / Git / PDF',
-            icon: Send,
-            color: 'text-emerald-400',
-            bg: 'hover:border-emerald-500/40'
-          },
-          {
-            tab: 'ai_mentor',
-            label: 'AI Internship Mentor',
-            sub: 'Guidance & assignment tips',
-            icon: Sparkles,
-            color: 'text-amber-400',
-            bg: 'hover:border-amber-500/40'
-          }
-        ].map((item, i) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={i}
-              onClick={() => onNavigateTab(item.tab)}
-              className={`p-4 rounded-2xl bg-[#090d17] border border-white/10 ${item.bg} text-left transition-all group cursor-pointer flex flex-col justify-between space-y-3 hover:bg-white/[0.04]`}
-            >
-              <div className="flex items-center justify-between">
-                <div className="w-9 h-9 rounded-xl bg-white/5 flex items-center justify-center">
-                  <Icon className={`w-4 h-4 ${item.color}`} />
-                </div>
-                <ArrowRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors">
-                  {item.label}
-                </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  {item.sub}
-                </p>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ── FOUNDER ANNOUNCEMENTS STRIP (Configurable by Founder) ── */}
-      <div className="rounded-2xl bg-gradient-to-r from-cyan-950/30 via-slate-900 to-indigo-950/30 border border-cyan-500/20 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center shrink-0">
-            <Bell className="w-5 h-5 text-cyan-400" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
-                {founderNotice.badge || 'Founder Notice · Nov 2026'}
-              </span>
-              <span className="text-xs text-slate-400">{founderNotice.author || 'From Shaik Sowban'}</span>
-              
-              {isFounder && (
-                <button
-                  onClick={() => {
-                    setNoticeForm(founderNotice);
-                    setNoticeModalOpen(true);
+        {/* Right Column (4 cols): Week 01 Sprint Vertical Timeline Widget */}
+        <div
+          className="lg:col-span-4 p-6 rounded-2xl border flex flex-col justify-between space-y-6"
+          style={{
+            backgroundColor: theme.card,
+            borderColor: theme.border,
+            boxShadow: '0 12px 30px -10px rgba(0,0,0,0.35)'
+          }}
+        >
+          <div className="space-y-4">
+            {/* Timeline Header */}
+            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: theme.border }}>
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="w-9 h-9 rounded-xl flex items-center justify-center"
+                  style={{
+                    backgroundColor: isLightMode ? 'rgba(14,132,123,0.12)' : 'rgba(24,184,172,0.15)',
+                    color: theme.accentTeal
                   }}
-                  className="px-2 py-0.5 rounded bg-cyan-400/20 hover:bg-cyan-400/30 text-cyan-300 text-[10px] font-bold border border-cyan-400/40 ml-2 cursor-pointer transition-all flex items-center gap-1"
                 >
-                  <Edit3 className="w-2.5 h-2.5" />
-                  <span>Edit Notice</span>
-                </button>
-              )}
+                  <Calendar className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold" style={{ color: theme.textPrimary }}>
+                    Week 01 Sprint
+                  </h4>
+                  <span className="text-[11px] font-mono" style={{ color: theme.textSecondary }}>
+                    Dec 1 – Dec 7
+                  </span>
+                </div>
+              </div>
+
+              <span
+                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full"
+                style={{
+                  backgroundColor: isLightMode ? 'rgba(14,132,123,0.1)' : 'rgba(24,184,172,0.15)',
+                  color: theme.accentTeal
+                }}
+              >
+                Sprint 1/6
+              </span>
             </div>
-            <p className="text-xs sm:text-sm font-semibold text-white mt-1">
-              {founderNotice.message}
+
+            {/* Vertical Stepper Timeline */}
+            <div className="space-y-4 relative pl-6 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#29494C]">
+              {timelineStages.map((stage) => {
+                const isCompleted = stage.status === 'completed';
+                const isActive = stage.status === 'active';
+
+                return (
+                  <div key={stage.id} className="relative group">
+                    {/* Stepper Dot */}
+                    <div
+                      className={`absolute -left-6 top-1 w-5 h-5 rounded-full flex items-center justify-center border-2 transition-all ${
+                        isCompleted
+                          ? 'bg-[#18B8AC] border-[#18B8AC] text-slate-950'
+                          : isActive
+                          ? 'bg-[#15363A] border-[#18B8AC] ring-4 ring-[#18B8AC]/20'
+                          : 'bg-[#102B30] border-[#29494C] text-slate-500'
+                      }`}
+                    >
+                      {isCompleted ? (
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      ) : isActive ? (
+                        <div className="w-1.5 h-1.5 rounded-full bg-[#18B8AC] animate-ping" />
+                      ) : null}
+                    </div>
+
+                    {/* Stepper Content */}
+                    <div className="space-y-0.5">
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={`text-xs font-bold ${isActive ? 'text-white font-black' : ''}`}
+                          style={{ color: isActive ? theme.accentTeal : theme.textPrimary }}
+                        >
+                          {stage.title}
+                        </span>
+                        <span className="text-[10px] font-mono" style={{ color: theme.textSecondary }}>
+                          {stage.date}
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-snug" style={{ color: theme.textSecondary }}>
+                        {stage.detail}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Footer Progress Indicator */}
+          <div
+            className="p-3.5 rounded-xl border space-y-2"
+            style={{
+              backgroundColor: isLightMode ? '#F9FBFA' : '#0D2529',
+              borderColor: theme.border
+            }}
+          >
+            <div className="flex items-center justify-between text-xs font-mono">
+              <span className="font-semibold" style={{ color: theme.textSecondary }}>Sprint Deliverables:</span>
+              <span className="font-bold" style={{ color: theme.accentTeal }}>{tasksDisplay} Completed</span>
+            </div>
+            <div className="w-full bg-white/10 h-2 rounded-full overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${deliverablesPercent}%`,
+                  backgroundColor: theme.accentTeal
+                }}
+              />
+            </div>
+            <p className="text-[10px] text-center font-mono" style={{ color: theme.textSecondary }}>
+              {completedCount >= 2 ? 'Sprint minimum reached! Outstanding work.' : '2 approved submissions needed for passing credit.'}
             </p>
           </div>
         </div>
+      </section>
 
-        <button
-          onClick={() => onNavigateTab('meetings')}
-          className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-all cursor-pointer shrink-0 self-start sm:self-auto flex items-center gap-2"
-        >
-          <Video className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Join Standup Room</span>
-        </button>
-      </div>
-      {/* ── FOUNDER MODAL: UPDATE OR POST ORIENTATION / POLL ── */}
-      {orientationModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in font-sans">
-          <div className="relative w-full max-w-lg rounded-3xl bg-[#0a0e1a] border border-cyan-500/30 p-6 shadow-2xl space-y-5 text-slate-200">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-300">
-                  <Megaphone className="w-4 h-4" />
+      {/* ── 4. BOTTOM SECTION: "Your Workspace" Feature Dock ── */}
+      <section className="space-y-4 pt-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-1.5 h-5 rounded-full" style={{ backgroundColor: theme.accentTeal }} />
+            <h3 className="text-base sm:text-lg font-bold tracking-tight" style={{ color: theme.textPrimary }}>
+              Your Workspace
+            </h3>
+          </div>
+          <button
+            onClick={() => onNavigateTab('weekly_missions')}
+            className="text-xs font-mono font-bold flex items-center gap-1 hover:underline cursor-pointer"
+            style={{ color: theme.accentTeal }}
+          >
+            <span>View All</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Horizontal Scrollable Workspace Feature Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-3">
+          {[
+            { id: 'mission_control', label: 'Mission Control', icon: Compass, active: true },
+            { id: 'weekly_missions', label: 'Weekly Missions', icon: Calendar },
+            { id: 'department_workspace', label: 'Department Suite', icon: Layers },
+            { id: 'submission_studio', label: 'Submission Studio', icon: Send },
+            { id: 'meetings', label: 'Meetings & Polls', icon: Video },
+            { id: 'cohort', label: 'Batch Directory', icon: Users },
+            { id: 'certificate', label: 'Certificates', icon: Award },
+            { id: 'performance', label: 'Growth Analytics', icon: TrendingUp },
+            { id: 'ai_mentor', label: 'AI Mentor', icon: Sparkles }
+          ].map(feature => {
+            const Icon = feature.icon;
+            const isCardActive = feature.active;
+
+            return (
+              <button
+                key={feature.id}
+                onClick={() => onNavigateTab(feature.id)}
+                className={`p-3.5 rounded-2xl border text-center flex flex-col items-center justify-center gap-2 transition-all cursor-pointer group hover:-translate-y-1 ${
+                  isCardActive ? 'ring-1' : ''
+                }`}
+                style={{
+                  backgroundColor: isCardActive ? (isLightMode ? 'rgba(14,132,123,0.1)' : 'rgba(24,184,172,0.15)') : theme.card,
+                  borderColor: isCardActive ? theme.accentTeal : theme.border,
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.2)'
+                }}
+              >
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110"
+                  style={{
+                    backgroundColor: isCardActive ? theme.accentTeal : (isLightMode ? '#F0F4F2' : '#102B30'),
+                    color: isCardActive ? '#071C20' : theme.textSecondary
+                  }}
+                >
+                  <Icon className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="text-sm font-black text-white">Founder Orientation & Meeting Desk</h3>
-                  <p className="text-[11px] text-gray-400">Post orientation dates, update Google Meet link, or manage availability poll.</p>
-                </div>
+                <span
+                  className="text-xs font-bold leading-tight"
+                  style={{ color: isCardActive ? theme.textPrimary : theme.textSecondary }}
+                >
+                  {feature.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* ── 5. VIDEO MODAL: The Lumixora Journey ── */}
+      {showVideoModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div
+            className="w-full max-w-2xl rounded-3xl p-6 border shadow-2xl space-y-4"
+            style={{
+              backgroundColor: theme.surface,
+              borderColor: theme.border
+            }}
+          >
+            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: theme.border }}>
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4" style={{ color: theme.accentTeal }} />
+                <h3 className="text-base font-bold" style={{ color: theme.textPrimary }}>
+                  The Lumixora Journey — Intern Edition
+                </h3>
               </div>
               <button
-                onClick={() => setOrientationModalOpen(false)}
-                className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white"
+                onClick={() => setShowVideoModal(false)}
+                className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+                style={{ color: theme.textSecondary }}
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveOrientation} className="space-y-4 text-xs">
-              {/* Mode Toggle */}
-              <div>
-                <label className="text-gray-300 font-bold block mb-1.5">Card Display Mode</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setOrientationForm(prev => ({ ...prev, mode: 'poll' }))}
-                    className={`p-2.5 rounded-xl font-bold border transition-all cursor-pointer flex items-center justify-center gap-2 ${
-                      orientationForm.mode === 'poll'
-                        ? 'bg-purple-500/25 border-purple-400 text-white shadow-md shadow-purple-500/20'
-                        : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
-                    }`}
-                  >
-                    <Calendar className="w-3.5 h-3.5 text-purple-400" />
-                    <span>Interactive Poll Mode</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setOrientationForm(prev => ({ ...prev, mode: 'confirmed' }))}
-                    className={`p-2.5 rounded-xl font-bold border transition-all cursor-pointer flex items-center justify-center gap-2 ${
-                      orientationForm.mode === 'confirmed'
-                        ? 'bg-emerald-500/25 border-emerald-400 text-white shadow-md shadow-emerald-500/20'
-                        : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Confirmed Session Mode</span>
-                  </button>
-                </div>
+            <div className="aspect-video w-full rounded-2xl overflow-hidden bg-black/80 flex flex-col items-center justify-center relative p-6 text-center space-y-3">
+              <div
+                className="w-16 h-16 rounded-full flex items-center justify-center shadow-2xl animate-pulse"
+                style={{ backgroundColor: theme.accentChampagne, color: '#071C20' }}
+              >
+                <Play className="w-7 h-7 fill-current ml-1" />
               </div>
-
-              {orientationForm.mode === 'poll' ? (
-                /* Poll Configuration Fields */
-                <div className="space-y-3 p-3.5 rounded-2xl bg-black/40 border border-white/5">
-                  <div>
-                    <label className="text-gray-300 font-bold block mb-1">Poll Question / Headline</label>
-                    <input
-                      type="text"
-                      value={orientationForm.pollQuestion}
-                      onChange={e => setOrientationForm({ ...orientationForm, pollQuestion: e.target.value })}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white outline-none focus:border-purple-400"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-gray-300 font-bold block mb-1">Poll Badge</label>
-                    <input
-                      type="text"
-                      value={orientationForm.pollStatus}
-                      onChange={e => setOrientationForm({ ...orientationForm, pollStatus: e.target.value })}
-                      placeholder="e.g. Poll is open / Voting closes tonight"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white outline-none focus:border-purple-400"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="text-gray-300 font-bold block">Poll Options & Base Votes</label>
-                    {orientationForm.pollOptions.map((opt, idx) => (
-                      <div key={opt.id} className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={opt.label}
-                          onChange={e => {
-                            const updated = [...orientationForm.pollOptions];
-                            updated[idx].label = e.target.value;
-                            setOrientationForm({ ...orientationForm, pollOptions: updated });
-                          }}
-                          className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-white outline-none focus:border-purple-400"
-                        />
-                        <input
-                          type="number"
-                          value={opt.baseVotes}
-                          onChange={e => {
-                            const updated = [...orientationForm.pollOptions];
-                            updated[idx].baseVotes = parseInt(e.target.value) || 0;
-                            setOrientationForm({ ...orientationForm, pollOptions: updated });
-                          }}
-                          className="w-16 bg-white/5 border border-white/10 rounded-xl px-2 py-1.5 text-white font-mono text-center outline-none focus:border-purple-400"
-                        />
-                        <span className="text-[10px] text-gray-400">votes</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                /* Confirmed Session Configuration Fields */
-                <div className="space-y-3 p-3.5 rounded-2xl bg-black/40 border border-white/5">
-                  <div>
-                    <label className="text-gray-300 font-bold block mb-1">Session Title</label>
-                    <input
-                      type="text"
-                      value={orientationForm.title}
-                      onChange={e => setOrientationForm({ ...orientationForm, title: e.target.value })}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-gray-300 font-bold block mb-1">Date & Time Slot</label>
-                    <input
-                      type="text"
-                      value={orientationForm.dateTime}
-                      onChange={e => setOrientationForm({ ...orientationForm, dateTime: e.target.value })}
-                      placeholder="e.g. Sunday, 30 Nov 2026 · 11:00 AM – 12:15 PM IST"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-gray-300 font-bold block mb-1">Google Meet / Live Link</label>
-                    <input
-                      type="text"
-                      value={orientationForm.meetUrl}
-                      onChange={e => setOrientationForm({ ...orientationForm, meetUrl: e.target.value })}
-                      placeholder="https://meet.google.com/..."
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400 font-mono text-xs"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-gray-300 font-bold block mb-1">Agenda / Description</label>
-                    <textarea
-                      rows={2}
-                      value={orientationForm.description}
-                      onChange={e => setOrientationForm({ ...orientationForm, description: e.target.value })}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-2.5 text-white outline-none focus:border-cyan-400 resize-none"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Actions */}
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={() => setOrientationModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 font-bold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-purple-500 to-cyan-500 hover:from-purple-400 hover:to-cyan-400 text-slate-950 font-black shadow-lg shadow-purple-500/25 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Save & Post to Cohort</span>
-                </button>
+              <div className="space-y-1">
+                <h4 className="text-lg font-black text-white">Batch 01 Official Cohort Kickoff</h4>
+                <p className="text-xs text-slate-400 font-mono">
+                  Orientation manifesto & capstone engineering briefing by Founder Shaik Sowban
+                </p>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ── FOUNDER MODAL: UPDATE BROADCAST NOTICE ── */}
-      {noticeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in font-sans">
-          <div className="relative w-full max-w-md rounded-3xl bg-[#0a0e1a] border border-cyan-500/30 p-6 shadow-2xl space-y-4 text-slate-200">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <h3 className="text-sm font-black text-white flex items-center gap-2">
-                <Bell className="w-4 h-4 text-cyan-400" />
-                <span>Founder Broadcast Notice</span>
-              </h3>
-              <button onClick={() => setNoticeModalOpen(false)} className="p-1 rounded bg-white/5 hover:bg-white/10">
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
-            <form onSubmit={handleSaveNotice} className="space-y-3 text-xs">
-              <div>
-                <label className="text-gray-300 font-bold block mb-1">Badge Text</label>
-                <input
-                  type="text"
-                  value={noticeForm.badge}
-                  onChange={e => setNoticeForm({ ...noticeForm, badge: e.target.value })}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400"
-                />
-              </div>
-
-              <div>
-                <label className="text-gray-300 font-bold block mb-1">Notice Message</label>
-                <textarea
-                  rows={3}
-                  value={noticeForm.message}
-                  onChange={e => setNoticeForm({ ...noticeForm, message: e.target.value })}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-white outline-none focus:border-cyan-400 resize-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={() => setNoticeModalOpen(false)}
-                  className="px-3 py-1.5 rounded-xl bg-white/5 text-gray-300 font-bold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black shadow-md cursor-pointer"
-                >
-                  Post Notice
-                </button>
-              </div>
-            </form>
+            <div className="flex items-center justify-between pt-2 text-xs" style={{ color: theme.textSecondary }}>
+              <span>Recorded live on Google Meet</span>
+              <button
+                onClick={() => setShowVideoModal(false)}
+                className="px-4 py-2 rounded-xl font-bold cursor-pointer"
+                style={{ backgroundColor: theme.accentTeal, color: '#071C20' }}
+              >
+                Back to Workspace
+              </button>
+            </div>
           </div>
         </div>
       )}
-
     </div>
   );
 }

@@ -26,14 +26,37 @@ export default function NexusPerformanceAnalytics({
   const velocityScore = Math.min(100, Math.round((submittedCount / 12) * 100));
   const evidenceScore = hasRepoOrDrive ? 95 : (submittedCount > 0 ? 70 : 0);
   const completionScore = completedApprovedCount >= 12 ? 100 : Math.round((completedApprovedCount / 12) * 100);
-  const cohortCollaborationScore = 85; // Baseline cohort standup engagement
+
+  // Real Cohort Synergy & Standups (Strictly real data from logged standups & poll participation)
+  let standupCount = 0;
+  let hasVotedPoll = false;
+  try {
+    const rawStandups = localStorage.getItem(`lumixora_standup_history_${session?.id}`);
+    if (rawStandups) {
+      const parsed = JSON.parse(rawStandups);
+      if (Array.isArray(parsed)) standupCount = parsed.length;
+    }
+    const rawVotes = localStorage.getItem('lumixora_cohort_poll_votes');
+    if (rawVotes) {
+      const votes = JSON.parse(rawVotes);
+      if (session?.id && votes[session.id]) hasVotedPoll = true;
+    }
+  } catch (_) {}
+
+  // 100% Dynamic: 0/100 baseline when no standups logged; earns 25 pts for orientation vote, 25 pts per standup up to 100
+  const standupScore = Math.min(75, standupCount * 25);
+  const pollScore = hasVotedPoll ? 25 : 0;
+  const cohortCollaborationScore = standupScore + pollScore;
+  const cohortNote = standupCount > 0
+    ? `${standupCount} standup check-in(s) recorded`
+    : (hasVotedPoll ? 'Orientation availability vote recorded' : 'No standup check-ins recorded yet');
 
   const metrics = [
     { label: 'Technical & Domain Rigor', value: rigorScore, max: 100, color: 'from-cyan-400 to-blue-500', note: hasEvaluations ? 'Derived from evaluated rubric' : 'Pending Founder evaluation' },
     { label: 'Sprint Speed & Velocity', value: velocityScore, max: 100, color: 'from-emerald-400 to-teal-500', note: `${submittedCount}/12 Cohort deliverables submitted` },
     { label: 'Analytical Polish & Evidence', value: evidenceScore, max: 100, color: 'from-purple-400 to-indigo-500', note: hasRepoOrDrive ? 'Valid deliverable links attached' : 'Provide Drive/GitHub/PDF proof' },
     { label: 'Sprint Goal Completion', value: completionScore, max: 100, color: 'from-amber-400 to-orange-500', note: `${completedApprovedCount}/12 Tasks approved across 6-week cohort` },
-    { label: 'Cohort Synergy & Standups', value: cohortCollaborationScore, max: 100, color: 'from-pink-400 to-rose-500', note: 'Async standup check-in rate' }
+    { label: 'Cohort Synergy & Standups', value: cohortCollaborationScore, max: 100, color: 'from-pink-400 to-rose-500', note: cohortNote }
   ];
 
   // Real founder review notes from submissions
