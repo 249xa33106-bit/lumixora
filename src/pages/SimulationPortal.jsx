@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  PlayCircle, Code2, Activity, Settings2, RefreshCw, Maximize, X, Map, BookOpen, 
-  Atom, Cpu, Zap, Compass, Brain, Sparkles, Layers, CircuitBoard, Wrench, Radio, Filter,
-  ChevronRight, CheckCircle2, Shield
+  PlayCircle, Code2, Activity, Settings2, RefreshCw, Maximize, X, Map, 
+  Atom, Cpu, Brain, Sparkles, Wrench, CircuitBoard
 } from 'lucide-react';
 import Editor from '@monaco-editor/react';
 import PathfindingVisualizer from '../components/PathfindingVisualizer';
@@ -11,6 +10,7 @@ import CpuPipeline3DLab from '../components/labs/CpuPipeline3DLab';
 import VirtualBreadboard3DLab from '../components/labs/VirtualBreadboard3DLab';
 import MechanicalTruss3DLab from '../components/labs/MechanicalTruss3DLab';
 import NeuralNetwork3DLab from '../components/labs/NeuralNetwork3DLab';
+import LumixoraInteractiveLabs from '../components/labs/LumixoraInteractiveLabs';
 import { ALGORITHM_LIBRARY } from '../data/algorithmLibraryData';
 
 const TEMPLATES = {
@@ -21,7 +21,7 @@ const TEMPLATES = {
 };
 
 const SimulationPortal = ({ user = null }) => {
-  const [activeTab, setActiveTab] = useState('visualizer');
+  const [activeTab, setActiveTab] = useState('universal-labs');
   const [selectedBranchFilter, setSelectedBranchFilter] = useState('all');
 
   // Smart Branch Auto-Selection based on Scholar's Department
@@ -35,17 +35,24 @@ const SimulationPortal = ({ user = null }) => {
     const dept = (resolvedUser?.department || resolvedUser?.branch || '').toUpperCase();
     if (dept.includes('ECE') || dept.includes('EEE')) {
       setSelectedBranchFilter('ece');
-      setActiveTab('breadboard');
     } else if (dept.includes('MECH') || dept.includes('CIVIL')) {
       setSelectedBranchFilter('mech');
-      setActiveTab('mechanical-truss');
     } else if (dept.includes('AI') || dept.includes('DS') || dept.includes('CSM') || dept.includes('CSD') || dept.includes('AIDS')) {
       setSelectedBranchFilter('ai');
-      setActiveTab('neural-net');
     }
   }, [user]);
 
   const LAB_DEFINITIONS = [
+    {
+      id: 'universal-labs',
+      title: 'Lumixora Interactive Labs™',
+      branch: 'all',
+      branchLabel: 'Universal 20+ Branches',
+      badgeColor: 'text-cyan-300 border-cyan-500/30 bg-cyan-500/10',
+      activeColor: 'bg-cyan-500 text-slate-950 font-black shadow-lg shadow-cyan-500/20',
+      icon: Activity,
+      subtitle: 'Universal Virtual Workstation: 5 Modes, Physics/Chem/EEE/Civil, AI Mentor & Lab Records'
+    },
     {
       id: 'visualizer',
       title: 'Code Execution Visualizer',
@@ -450,45 +457,55 @@ const SimulationPortal = ({ user = null }) => {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-4 mb-6">
+      <div className="flex flex-wrap gap-2.5 mb-6">
+        <button
+          onClick={() => setActiveTab('universal-labs')}
+          className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 flex items-center justify-center gap-2
+            ${activeTab === 'universal-labs' 
+              ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-black shadow-lg shadow-cyan-500/25 scale-[1.02]' 
+              : 'glass-panel text-slate-300 hover:text-white'}`}
+        >
+          <Sparkles className="w-4 h-4 text-cyan-400" />
+          <span>GPREC Virtual Labs (34 Subjects • 246 Exps)</span>
+        </button>
         <button
           onClick={() => setActiveTab('visualizer')}
-          className={`flex-1 md:flex-none px-6 py-3 rounded-xl font-medium transition-all duration-300 flex items-center justify-center gap-2
+          className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-300 flex items-center justify-center gap-2
             ${activeTab === 'visualizer' 
               ? 'bg-brand-blue text-black font-bold shadow-lg shadow-brand-blue/20 scale-[1.02]' 
               : 'glass-panel text-gray-400 hover:text-white'}`}
         >
-          <Code2 className="w-5 h-5" />
+          <Code2 className="w-4 h-4" />
           Code Execution Visualizer
         </button>
         <button
           onClick={() => setActiveTab('simulator')}
-          className={`flex-1 md:flex-none px-6 py-3 rounded-xl font-medium transition-all duration-300 flex items-center justify-center gap-2
+          className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-300 flex items-center justify-center gap-2
             ${activeTab === 'simulator' 
               ? 'bg-purple-500 text-white shadow-lg shadow-purple-500/20 scale-[1.02]' 
               : 'glass-panel text-gray-400 hover:text-white'}`}
         >
-          <Settings2 className="w-5 h-5" />
+          <Settings2 className="w-4 h-4" />
           Array Algorithms
         </button>
         <button
           onClick={() => setActiveTab('pathfinding')}
-          className={`flex-1 md:flex-none px-6 py-3 rounded-xl font-medium transition-all duration-300 flex items-center justify-center gap-2
+          className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-300 flex items-center justify-center gap-2
             ${activeTab === 'pathfinding' 
               ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20 scale-[1.02]' 
               : 'glass-panel text-gray-400 hover:text-white'}`}
         >
-          <Map className="w-5 h-5" />
+          <Map className="w-4 h-4" />
           Pathfinding Grid (Graph)
         </button>
         <button
           onClick={() => setActiveTab('quantum')}
-          className={`flex-1 md:flex-none px-6 py-3 rounded-xl font-medium transition-all duration-300 flex items-center justify-center gap-2
+          className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-300 flex items-center justify-center gap-2
             ${activeTab === 'quantum' 
               ? 'bg-brand-orange text-white shadow-lg shadow-brand-orange/20 scale-[1.02]' 
               : 'glass-panel text-gray-400 hover:text-white'}`}
         >
-          <Atom className="w-5 h-5" />
+          <Atom className="w-4 h-4" />
           IQTA (Quantum Simulator)
         </button>
       </div>
@@ -736,6 +753,13 @@ const SimulationPortal = ({ user = null }) => {
               </pre>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Universal Multidisciplinary Virtual Labs (20+ Disciplines, 5 Modes) */}
+      {activeTab === 'universal-labs' && (
+        <div className="space-y-4 animate-fade-in">
+          <LumixoraInteractiveLabs user={user} />
         </div>
       )}
 
