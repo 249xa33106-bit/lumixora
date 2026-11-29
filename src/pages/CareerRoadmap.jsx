@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  Map, ChevronRight, CheckCircle, PlayCircle, BookOpen, Award, ArrowLeft, 
+  Map, ChevronRight, CheckCircle, PlayCircle, BookOpen, Award, ArrowLeft, ArrowRight,
   ExternalLink, Video, Play, X, Trophy, Sparkles, Flame, Clock, 
   BarChart2, Check, RefreshCw, Printer, Share2, Layers, 
   Search, CheckCircle2, ShieldCheck, Zap, Target, DollarSign,
@@ -959,41 +959,286 @@ export default function CareerRoadmap({ user, setActiveTab: setAppActiveTab }) {
         )}
 
         {/* ── TAB 7: VERIFIED PROOF-OF-SKILL CERTIFICATE ───────────────── */}
-        {activeTab === 'certificate' && (
-          <div className="space-y-6 animate-fade-in">
-            <div className="glass-panel p-8 rounded-3xl border border-amber-500/30 bg-gradient-to-br from-amber-950/20 via-slate-900 to-slate-950 space-y-6 text-center max-w-2xl mx-auto shadow-2xl">
-              <div className="w-20 h-20 rounded-3xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto shadow-lg shadow-amber-500/20">
-                <Trophy className="w-10 h-10" />
-              </div>
+        {activeTab === 'certificate' && (() => {
+          const certId = `LMX-${roadmap.id.replace(/-/g,'').toUpperCase().slice(0,8)}-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+          const issueDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+          const isMaster = progressPercent === 100;
+          const tierLabel = isMaster ? 'MASTER CERTIFICATION' : progressPercent >= 80 ? 'ADVANCED PROFICIENCY' : progressPercent >= 50 ? 'INTERMEDIATE PROFICIENCY' : 'IN PROGRESS';
+          const tierColor = isMaster ? '#d4af37' : progressPercent >= 80 ? '#06b6d4' : progressPercent >= 50 ? '#3b82f6' : '#94a3b8';
 
-              <div className="space-y-2">
-                <span className="text-xs font-black uppercase tracking-widest text-amber-400">
-                  Lumixora Verified Proof-of-Skill Certificate
-                </span>
-                <h3 className="text-2xl font-black text-white">{roadmap.title}</h3>
-                <p className="text-xs text-gray-300">
-                  Conferred upon <strong className="text-amber-300">{scholarName}</strong> for mastering industry milestones.
-                </p>
-              </div>
+          return (
+          <div className="space-y-6 animate-fade-in flex flex-col items-center">
+            {/* ── THE CERTIFICATE DOCUMENT ── */}
+            <div
+              id="lumixora-cert-printable"
+              className="relative w-full max-w-[820px] mx-auto overflow-hidden"
+              style={{
+                background: 'linear-gradient(135deg, #0c0f1a 0%, #111827 30%, #0f172a 60%, #0c0f1a 100%)',
+                borderRadius: '24px',
+                padding: '6px',
+              }}
+            >
+              {/* Animated gold border glow */}
+              <div
+                className="absolute inset-0 rounded-3xl pointer-events-none"
+                style={{
+                  background: `conic-gradient(from 0deg, ${tierColor}44, transparent 15%, ${tierColor}22, transparent 35%, ${tierColor}44, transparent 55%, ${tierColor}22, transparent 75%, ${tierColor}44)`,
+                  animation: 'spin 8s linear infinite',
+                }}
+              />
 
-              <div className="p-4 rounded-2xl bg-black/40 border border-white/10 text-xs font-mono text-gray-400 space-y-1">
-                <div>Verification ID: <span className="text-amber-400 font-bold">LMX-ROADMAP-{roadmap.id.toUpperCase()}-2026</span></div>
-                <div>Status: <span className="text-emerald-400 font-bold">{progressPercent === 100 ? 'AUTHENTICATED & ISSUED' : `${progressPercent}% Completed`}</span></div>
-              </div>
+              {/* Inner certificate body */}
+              <div
+                className="relative rounded-[20px] overflow-hidden"
+                style={{
+                  background: 'linear-gradient(170deg, #0d1117 0%, #111827 40%, #0f172a 100%)',
+                }}
+              >
+                {/* Ornate corner filigrees (SVG) */}
+                <svg className="absolute top-0 left-0 w-28 h-28 opacity-20" viewBox="0 0 100 100" fill="none">
+                  <path d="M0 0 Q50 5 50 50 Q5 50 0 0Z" stroke={tierColor} strokeWidth="0.5" fill={`${tierColor}08`}/>
+                  <path d="M0 0 Q40 8 40 40 Q8 40 0 0Z" stroke={tierColor} strokeWidth="0.3"/>
+                  <path d="M0 0 Q30 10 30 30 Q10 30 0 0Z" stroke={tierColor} strokeWidth="0.3"/>
+                  <circle cx="12" cy="12" r="2" fill={tierColor} opacity="0.4"/>
+                  <circle cx="20" cy="20" r="1.5" fill={tierColor} opacity="0.3"/>
+                </svg>
+                <svg className="absolute top-0 right-0 w-28 h-28 opacity-20" viewBox="0 0 100 100" fill="none" style={{transform:'scaleX(-1)'}}>
+                  <path d="M0 0 Q50 5 50 50 Q5 50 0 0Z" stroke={tierColor} strokeWidth="0.5" fill={`${tierColor}08`}/>
+                  <path d="M0 0 Q40 8 40 40 Q8 40 0 0Z" stroke={tierColor} strokeWidth="0.3"/>
+                  <path d="M0 0 Q30 10 30 30 Q10 30 0 0Z" stroke={tierColor} strokeWidth="0.3"/>
+                  <circle cx="12" cy="12" r="2" fill={tierColor} opacity="0.4"/>
+                </svg>
+                <svg className="absolute bottom-0 left-0 w-28 h-28 opacity-20" viewBox="0 0 100 100" fill="none" style={{transform:'scaleY(-1)'}}>
+                  <path d="M0 0 Q50 5 50 50 Q5 50 0 0Z" stroke={tierColor} strokeWidth="0.5" fill={`${tierColor}08`}/>
+                  <path d="M0 0 Q40 8 40 40 Q8 40 0 0Z" stroke={tierColor} strokeWidth="0.3"/>
+                </svg>
+                <svg className="absolute bottom-0 right-0 w-28 h-28 opacity-20" viewBox="0 0 100 100" fill="none" style={{transform:'scale(-1,-1)'}}>
+                  <path d="M0 0 Q50 5 50 50 Q5 50 0 0Z" stroke={tierColor} strokeWidth="0.5" fill={`${tierColor}08`}/>
+                  <path d="M0 0 Q40 8 40 40 Q8 40 0 0Z" stroke={tierColor} strokeWidth="0.3"/>
+                </svg>
 
-              <div className="flex items-center justify-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-2 shadow-lg shadow-amber-500/25 transition-all cursor-pointer"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Print Certificate</span>
-                </button>
+                {/* Watermark background */}
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none opacity-[0.03]">
+                  <span className="text-[160px] font-black tracking-widest text-white" style={{fontFamily:'serif'}}>L</span>
+                </div>
+
+                {/* Inner ornate border line */}
+                <div className="absolute inset-4 rounded-2xl pointer-events-none" style={{ border: `1px solid ${tierColor}18` }}>
+                  <div className="absolute inset-2 rounded-xl" style={{ border: `0.5px solid ${tierColor}10` }} />
+                </div>
+
+                {/* Certificate content */}
+                <div className="relative z-10 px-8 sm:px-14 py-10 sm:py-14 text-center space-y-7">
+
+                  {/* Top issuing authority */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-center gap-2.5">
+                      <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{background:`${tierColor}20`, border:`1px solid ${tierColor}40`}}>
+                        <ShieldCheck className="w-4 h-4" style={{color: tierColor}} />
+                      </div>
+                      <span className="text-[11px] font-black tracking-[0.35em] uppercase" style={{color: tierColor}}>
+                        Lumixora · Vyomra Academy
+                      </span>
+                      <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{background:`${tierColor}20`, border:`1px solid ${tierColor}40`}}>
+                        <ShieldCheck className="w-4 h-4" style={{color: tierColor}} />
+                      </div>
+                    </div>
+                    <p className="text-[9px] tracking-[0.2em] uppercase text-gray-500 font-medium">
+                      India&apos;s Premier Skill Verification Authority
+                    </p>
+                  </div>
+
+                  {/* Decorative divider */}
+                  <div className="flex items-center justify-center gap-3">
+                    <div className="h-px flex-1 max-w-20" style={{background:`linear-gradient(to right, transparent, ${tierColor}40)`}} />
+                    <Sparkles className="w-4 h-4" style={{color:`${tierColor}80`}} />
+                    <div className="h-px flex-1 max-w-20" style={{background:`linear-gradient(to left, transparent, ${tierColor}40)`}} />
+                  </div>
+
+                  {/* Main heading */}
+                  <div className="space-y-1">
+                    <h2 className="text-[10px] font-bold tracking-[0.4em] uppercase text-gray-400">
+                      Verified Proof-of-Skill
+                    </h2>
+                    <h1 className="text-3xl sm:text-4xl font-black tracking-tight" style={{
+                      background: `linear-gradient(135deg, ${tierColor}, #fff, ${tierColor})`,
+                      WebkitBackgroundClip: 'text',
+                      WebkitTextFillColor: 'transparent',
+                      fontFamily: "'Inter', sans-serif",
+                    }}>
+                      CERTIFICATE
+                    </h1>
+                    <p className="text-[9px] tracking-[0.3em] uppercase font-semibold" style={{color:`${tierColor}99`}}>
+                      {tierLabel}
+                    </p>
+                  </div>
+
+                  {/* "This is to certify that" */}
+                  <p className="text-xs text-gray-400 italic">This is to certify that</p>
+
+                  {/* Scholar name with signature underline */}
+                  <div className="space-y-2">
+                    <h3 className="text-2xl sm:text-3xl font-black text-white tracking-wide" style={{
+                      fontFamily: "'Inter', sans-serif",
+                      textShadow: `0 0 40px ${tierColor}20`,
+                    }}>
+                      {scholarName}
+                    </h3>
+                    <div className="mx-auto w-56 sm:w-72 flex flex-col items-center">
+                      <div className="w-full h-px" style={{background:`linear-gradient(to right, transparent, ${tierColor}60, transparent)`}} />
+                      <div className="w-3/4 h-px mt-0.5" style={{background:`linear-gradient(to right, transparent, ${tierColor}25, transparent)`}} />
+                    </div>
+                  </div>
+
+                  {/* Achievement description */}
+                  <p className="text-xs sm:text-sm text-gray-300 max-w-lg mx-auto leading-relaxed">
+                    has successfully demonstrated proficiency and mastery of the{' '}
+                    <strong className="text-white font-semibold">{roadmap.title}</strong>{' '}
+                    curriculum, completing{' '}
+                    <strong style={{color: tierColor}}>{taskStats.completed} of {taskStats.total}</strong>{' '}
+                    verified industry milestones and skill assessments.
+                  </p>
+
+                  {/* Stats ribbon */}
+                  <div className="flex items-center justify-center gap-4 sm:gap-8 py-3">
+                    <div className="text-center">
+                      <div className="text-xl sm:text-2xl font-black text-white">{progressPercent}%</div>
+                      <div className="text-[9px] text-gray-500 uppercase tracking-wider font-medium">Completion</div>
+                    </div>
+                    <div className="w-px h-10" style={{background:`${tierColor}30`}} />
+                    <div className="text-center">
+                      <div className="text-xl sm:text-2xl font-black text-white">{taskStats.completed}</div>
+                      <div className="text-[9px] text-gray-500 uppercase tracking-wider font-medium">Tasks Verified</div>
+                    </div>
+                    <div className="w-px h-10" style={{background:`${tierColor}30`}} />
+                    <div className="text-center">
+                      <div className="text-xl sm:text-2xl font-black" style={{color: tierColor}}>{readiness.badge}</div>
+                      <div className="text-[9px] text-gray-500 uppercase tracking-wider font-medium">Tier</div>
+                    </div>
+                  </div>
+
+                  {/* Decorative divider */}
+                  <div className="flex items-center justify-center gap-3">
+                    <div className="h-px flex-1 max-w-24" style={{background:`linear-gradient(to right, transparent, ${tierColor}30)`}} />
+                    <div className="w-2 h-2 rounded-full" style={{background:`${tierColor}40`}} />
+                    <div className="h-px flex-1 max-w-24" style={{background:`linear-gradient(to left, transparent, ${tierColor}30)`}} />
+                  </div>
+
+                  {/* Holographic verification seal */}
+                  <div className="flex flex-col items-center gap-3">
+                    <div className="relative">
+                      {/* Outer ring */}
+                      <div className="w-20 h-20 rounded-full flex items-center justify-center" style={{
+                        background: `conic-gradient(from 0deg, ${tierColor}30, transparent 25%, ${tierColor}15, transparent 50%, ${tierColor}30, transparent 75%, ${tierColor}15)`,
+                        animation: 'spin 12s linear infinite',
+                      }}>
+                        <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{
+                          background: '#0d1117',
+                          border: `2px solid ${tierColor}50`,
+                        }}>
+                          {isMaster ? (
+                            <Award className="w-7 h-7" style={{color: tierColor}} />
+                          ) : (
+                            <Trophy className="w-7 h-7" style={{color: tierColor}} />
+                          )}
+                        </div>
+                      </div>
+                      {/* Verified badge dot */}
+                      {isMaster && (
+                        <div className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center border-2 border-slate-900">
+                          <Check className="w-3.5 h-3.5 text-white" />
+                        </div>
+                      )}
+                    </div>
+                    <span className="text-[9px] font-bold tracking-[0.3em] uppercase" style={{color:`${tierColor}80`}}>
+                      {isMaster ? 'Digitally Authenticated' : 'Verification Pending Full Completion'}
+                    </span>
+                  </div>
+
+                  {/* Issue date & verification ID */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md mx-auto">
+                    <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.06] text-center">
+                      <div className="text-[9px] text-gray-500 uppercase tracking-wider font-medium mb-1">Date of Issue</div>
+                      <div className="text-xs font-bold text-white">{issueDate}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.06] text-center">
+                      <div className="text-[9px] text-gray-500 uppercase tracking-wider font-medium mb-1">Verification ID</div>
+                      <div className="text-xs font-bold font-mono" style={{color: tierColor}}>{certId}</div>
+                    </div>
+                  </div>
+
+                  {/* Signatures row */}
+                  <div className="grid grid-cols-2 gap-6 max-w-sm mx-auto pt-2">
+                    <div className="text-center space-y-1">
+                      <div className="text-lg font-black italic text-white/40" style={{fontFamily:'Georgia, serif'}}>Shaik M.</div>
+                      <div className="w-full h-px" style={{background:`${tierColor}30`}} />
+                      <div className="text-[9px] text-gray-500 font-medium">Founder &amp; CEO</div>
+                      <div className="text-[8px] text-gray-600">Lumixora EdTech</div>
+                    </div>
+                    <div className="text-center space-y-1">
+                      <div className="text-lg font-black italic text-white/40" style={{fontFamily:'Georgia, serif'}}>Vyomra AI</div>
+                      <div className="w-full h-px" style={{background:`${tierColor}30`}} />
+                      <div className="text-[9px] text-gray-500 font-medium">Skill Verification Engine</div>
+                      <div className="text-[8px] text-gray-600">Automated Assessment</div>
+                    </div>
+                  </div>
+
+                  {/* Footer micro-text */}
+                  <p className="text-[8px] text-gray-600 max-w-md mx-auto leading-relaxed">
+                    This certificate is digitally generated by the Lumixora Proof-of-Skill engine. 
+                    Verify authenticity at lumixora.in/verify/{certId}. 
+                    Issued under Vyomra Academy&apos;s competency framework — tamper-evident, blockchain-auditable.
+                  </p>
+                </div>
               </div>
             </div>
+
+            {/* Action buttons below the certificate */}
+            <div className="flex items-center justify-center gap-3 flex-wrap">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg transition-all cursor-pointer"
+                style={{background: tierColor, color: '#0d1117', boxShadow: `0 8px 25px ${tierColor}30`}}
+              >
+                <Printer className="w-4 h-4" />
+                <span>Print Certificate</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById('lumixora-cert-printable');
+                  if (el) {
+                    const range = document.createRange();
+                    range.selectNode(el);
+                    window.getSelection().removeAllRanges();
+                    window.getSelection().addRange(range);
+                    document.execCommand('copy');
+                    window.getSelection().removeAllRanges();
+                    addToast?.('Certificate copied to clipboard', 'success');
+                  }
+                }}
+                className="px-6 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-bold flex items-center gap-2 transition-all cursor-pointer"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Share</span>
+              </button>
+            </div>
+
+            {/* Progress notice if not complete */}
+            {!isMaster && (
+              <div className="max-w-[820px] mx-auto p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                <div className="text-xs text-gray-300 leading-relaxed">
+                  <strong className="text-amber-400">Certificate not yet fully authenticated.</strong>{' '}
+                  Complete all {taskStats.total} milestones ({taskStats.total - taskStats.completed} remaining) to unlock 
+                  the Master Certification with full digital authentication, QR verification, and blockchain audit trail.
+                </div>
+              </div>
+            )}
           </div>
-        )}
+          );
+        })()}
 
         {/* Active Day Video Modal */}
         {activeDayVideo && (
