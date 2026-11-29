@@ -7,6 +7,22 @@ import {
 } from 'lucide-react';
 import { notifyFounderInternDeliverable } from '../../services/founderNotificationService';
 
+// Standardized Sprint Week Normalizer
+const normalizeWeekLabel = (w) => {
+  const str = String(w || 'Week 01').trim();
+  const match = str.match(/week\s*0?(\d+)/i) || str.match(/sprint\s*0?(\d+)/i) || str.match(/w0?(\d+)/i);
+  if (match) {
+    const num = parseInt(match[1], 10);
+    return `Week ${String(num).padStart(2, '0')}`;
+  }
+  const digits = str.match(/\d+/);
+  if (digits) {
+    const num = parseInt(digits[0], 10);
+    return `Week ${String(num).padStart(2, '0')}`;
+  }
+  return 'Week 01';
+};
+
 // Authentic SVG Github Icon (avoids invalid lucide-react brand imports)
 function Github({ className = "w-4 h-4", style = {} }) {
   return (
@@ -167,7 +183,7 @@ export const SPRINT_WEEKS = [
 export default function NexusSubmissionStudio({
   session,
   activeRole,
-  onNavigateTab,
+  onNavigateTab: _onNavigateTab,
   allottedTasks = [],
   submissions = [],
   onSaveSubmission,
@@ -254,29 +270,18 @@ export default function NexusSubmissionStudio({
   // Selected task id among the 3 weekly tasks
   const [selectedTaskObjId, setSelectedTaskObjId] = useState(initialTask?.id || '');
 
-  // Dynamic 3-Task Pool for selected Department and Week
+  // Dynamic 3-Task Pool for selected Department and Week — SHOW ONLY FOUNDER POSTED TASKS
   const weeklyTaskPool = useMemo(() => {
-    // Check if founder has posted specific allotted tasks for this department & week
-    const founderTasks = allottedTasks.filter(t => {
-      const roleMatch = t.roleId === selectedDeptId || t.department === selectedDeptId;
-      const weekMatch = !t.week || t.week.toLowerCase().replace(/\s+/g, '') === formData.weekNumber.toLowerCase().replace(/\s+/g, '');
-      return roleMatch && weekMatch;
+    const sWeek = normalizeWeekLabel(formData.weekNumber || 'Week 01');
+    const founderTasks = (allottedTasks || []).filter(t => {
+      const roleMatch = !t.roleId || t.roleId === 'all' || t.roleId === selectedDeptId || t.department === selectedDeptId;
+      const tWeek = normalizeWeekLabel(t.week || t.sprint || 'Week 01');
+      return roleMatch && tWeek === sWeek;
     });
 
-    if (founderTasks.length >= 3) {
-      return founderTasks.slice(0, 3);
-    }
-
-    // Otherwise merge default department tasks
-    const defaults = activeDepartment.defaultWeeklyTasks || [];
-    const merged = [...founderTasks];
-    defaults.forEach(def => {
-      if (merged.length < 3 && !merged.some(m => m.id === def.id || m.title === def.title)) {
-        merged.push(def);
-      }
-    });
-    return merged.slice(0, 3);
-  }, [allottedTasks, selectedDeptId, formData.weekNumber, activeDepartment]);
+    // Per instruction: "show as i posted omly" — DO NOT merge default/dummy tasks
+    return founderTasks.slice(0, 3);
+  }, [allottedTasks, selectedDeptId, formData.weekNumber]);
 
   // Sync initial task or default selection
   useEffect(() => {
@@ -729,64 +734,78 @@ export default function NexusSubmissionStudio({
               </div>
 
               <div className="space-y-2">
-                {weeklyTaskPool.map((task, idx) => {
-                  const isSelected = selectedTaskObjId === task.id || formData.taskTitle === task.title;
-                  const isAlreadySubmitted = weekSubmissions.some(s => s.taskId === task.id || s.taskTitle === task.title);
+                {weeklyTaskPool.length === 0 ? (
+                  <div
+                    className="p-5 rounded-2xl border text-center space-y-2"
+                    style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                  >
+                    <p className="text-xs font-bold" style={{ color: theme.accentChampagne }}>
+                      No tasks posted by Founder Shaik Sowban for {formData.weekNumber} yet.
+                    </p>
+                    <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                      Tasks assigned by the founder will appear here once posted. Interns can select any 2 out of 3 tasks to complete.
+                    </p>
+                  </div>
+                ) : (
+                  weeklyTaskPool.map((task, idx) => {
+                    const isSelected = selectedTaskObjId === task.id || formData.taskTitle === task.title;
+                    const isAlreadySubmitted = weekSubmissions.some(s => s.taskId === task.id || s.taskTitle === task.title);
 
-                  return (
-                    <div
-                      key={task.id || idx}
-                      onClick={() => {
-                        setSelectedTaskObjId(task.id);
-                        updateField('taskTitle', task.title);
-                      }}
-                      className="p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3"
-                      style={{
-                        backgroundColor: isSelected ? (isLightMode ? 'rgba(14,132,123,0.1)' : 'rgba(24,184,172,0.15)') : theme.card,
-                        borderColor: isSelected ? theme.accentTeal : theme.border
-                      }}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className="w-6 h-6 rounded-full border flex items-center justify-center shrink-0 text-xs font-mono font-bold"
-                          style={{
-                            borderColor: isSelected ? theme.accentTeal : theme.border,
-                            backgroundColor: isSelected ? theme.accentTeal : 'transparent',
-                            color: isSelected ? '#071C20' : theme.textSecondary
-                          }}
-                        >
-                          {idx + 1}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold truncate" style={{ color: theme.textPrimary }}>
-                            {task.title}
-                          </p>
-                          <p className="text-[10px] truncate" style={{ color: theme.textSecondary }}>
-                            {task.deliverable || 'Weekly Task Deliverable'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        {isAlreadySubmitted ? (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 flex items-center gap-1">
-                            <Check className="w-3 h-3" />
-                            <span>Submitted</span>
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
+                    return (
+                      <div
+                        key={task.id || idx}
+                        onClick={() => {
+                          setSelectedTaskObjId(task.id);
+                          updateField('taskTitle', task.title);
+                        }}
+                        className="p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3"
+                        style={{
+                          backgroundColor: isSelected ? (isLightMode ? 'rgba(14,132,123,0.1)' : 'rgba(24,184,172,0.15)') : theme.card,
+                          borderColor: isSelected ? theme.accentTeal : theme.border
+                        }}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className="w-6 h-6 rounded-full border flex items-center justify-center shrink-0 text-xs font-mono font-bold"
                             style={{
-                              backgroundColor: isSelected ? 'rgba(24,184,172,0.2)' : 'rgba(255,255,255,0.05)',
-                              color: isSelected ? theme.accentTeal : theme.textSecondary
+                              borderColor: isSelected ? theme.accentTeal : theme.border,
+                              backgroundColor: isSelected ? theme.accentTeal : 'transparent',
+                              color: isSelected ? '#071C20' : theme.textSecondary
                             }}
                           >
-                            {isSelected ? 'Active Selection' : 'Click to Select'}
-                          </span>
-                        )}
+                            {idx + 1}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold truncate" style={{ color: theme.textPrimary }}>
+                              {task.title}
+                            </p>
+                            <p className="text-[10px] truncate" style={{ color: theme.textSecondary }}>
+                              {task.deliverable || 'Weekly Task Deliverable'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isAlreadySubmitted ? (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 flex items-center gap-1">
+                              <Check className="w-3 h-3" />
+                              <span>Submitted</span>
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
+                              style={{
+                                backgroundColor: isSelected ? 'rgba(24,184,172,0.2)' : 'rgba(255,255,255,0.05)',
+                                color: isSelected ? theme.accentTeal : theme.textSecondary
+                              }}
+                            >
+                              {isSelected ? 'Active Selection' : 'Click to Select'}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
             </div>
 
@@ -832,7 +851,7 @@ export default function NexusSubmissionStudio({
             </div>
           </section>
 
-          {/* ════ SECTION 2: GOOGLE DRIVE SUBMISSION (MANDATORY) ════ */}
+          {/* ════ SECTION 2: DEPARTMENT-SPECIFIC WORK ════ */}
           <section
             className="p-6 sm:p-7 rounded-3xl border space-y-5"
             style={{
@@ -846,6 +865,102 @@ export default function NexusSubmissionStudio({
                   style={{ backgroundColor: theme.accentTeal, color: '#071C20' }}
                 >
                   2
+                </span>
+                <div>
+                  <h2 className="text-base font-bold" style={{ color: theme.textPrimary }}>
+                    Department-Specific Work
+                  </h2>
+                  <p className="text-xs" style={{ color: theme.textSecondary }}>
+                    The submission requirements automatically change according to your department.
+                  </p>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider"
+                style={{
+                  backgroundColor: isLightMode ? 'rgba(14,132,123,0.1)' : 'rgba(24,184,172,0.15)',
+                  color: theme.accentTeal,
+                  border: `1px solid ${theme.accentTeal}`
+                }}
+              >
+                {activeDepartment.title}
+              </span>
+            </div>
+
+            {/* Department Quick Tabs */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold" style={{ color: theme.textPrimary }}>
+                Select Department Requirements
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {DEPARTMENTS.map(dept => {
+                  const isSelected = selectedDeptId === dept.id;
+                  return (
+                    <button
+                      key={dept.id}
+                      type="button"
+                      onClick={() => setSelectedDeptId(dept.id)}
+                      className="px-3 py-2 rounded-xl border text-center transition-all cursor-pointer font-bold text-xs"
+                      style={{
+                        backgroundColor: isSelected ? (isLightMode ? 'rgba(14,132,123,0.1)' : 'rgba(24,184,172,0.15)') : theme.card,
+                        borderColor: isSelected ? theme.accentTeal : theme.border,
+                        color: isSelected ? theme.accentTeal : theme.textPrimary
+                      }}
+                    >
+                      {dept.title}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Department PDF Checklist */}
+            <div className="space-y-2.5">
+              <h3 className="text-xs font-bold flex items-center gap-2" style={{ color: theme.accentChampagne }}>
+                <FileText className="w-4 h-4" />
+                <span>Include the following details in your task PDF:</span>
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {activeDepartment.guidelines.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3.5 rounded-2xl border space-y-1 transition-all"
+                    style={{
+                      backgroundColor: theme.card,
+                      borderColor: theme.border
+                    }}
+                  >
+                    <div className="flex items-center gap-2 font-bold text-xs" style={{ color: theme.accentTeal }}>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span>{item.label}</span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed pl-5.5" style={{ color: theme.textSecondary }}>
+                      {item.detail}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 flex items-center gap-2.5 text-xs text-cyan-300">
+              <FolderCheck className="w-4 h-4 shrink-0 text-cyan-400" />
+              <span>Ensure these details are documented in your uploaded task PDF before submitting.</span>
+            </div>
+          </section>
+
+          {/* ════ SECTION 3: GOOGLE DRIVE SUBMISSION (MANDATORY) ════ */}
+          <section
+            className="p-6 sm:p-7 rounded-3xl border space-y-5"
+            style={{
+              backgroundColor: theme.surface,
+              borderColor: theme.border
+            }}
+          >
+            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: theme.border }}>
+              <div className="flex items-center gap-2">
+                <span className="w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs"
+                  style={{ backgroundColor: theme.accentTeal, color: '#071C20' }}
+                >
+                  3
                 </span>
                 <div>
                   <h2 className="text-base font-bold flex items-center gap-2" style={{ color: theme.textPrimary }}>
@@ -970,7 +1085,7 @@ export default function NexusSubmissionStudio({
             </div>
           </section>
 
-          {/* ════ SECTION 3: GITHUB CONTRIBUTION (OPTIONAL) ════ */}
+          {/* ════ SECTION 4: GITHUB CONTRIBUTION (OPTIONAL) ════ */}
           <section
             className="p-6 sm:p-7 rounded-3xl border space-y-5"
             style={{
@@ -983,7 +1098,7 @@ export default function NexusSubmissionStudio({
                 <span className="w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs"
                   style={{ backgroundColor: theme.accentChampagne, color: '#071C20' }}
                 >
-                  3
+                  4
                 </span>
                 <div>
                   <h2 className="text-base font-bold flex items-center gap-2" style={{ color: theme.textPrimary }}>
@@ -1121,7 +1236,7 @@ export default function NexusSubmissionStudio({
         {/* RIGHT COLUMN: DEPARTMENT GUIDELINES & SPRINT TRACKER (4 COLS) */}
         <div className="lg:col-span-4 space-y-6">
 
-          {/* Department Guidelines Card */}
+          {/* Sprint Policy & Rules Card */}
           <section
             className="p-6 rounded-3xl border space-y-4"
             style={{
@@ -1133,42 +1248,50 @@ export default function NexusSubmissionStudio({
               <Sparkles className="w-4 h-4" style={{ color: theme.accentTeal }} />
               <div>
                 <h3 className="text-sm font-bold" style={{ color: theme.textPrimary }}>
-                  Department-Specific Work
+                  Sprint Submission Rules
                 </h3>
                 <span className="text-[10px] uppercase font-mono font-bold" style={{ color: theme.accentTeal }}>
-                  {activeDepartment.title} Standards
+                  Founder Policy
                 </span>
               </div>
             </div>
 
-            <p className="text-xs leading-relaxed" style={{ color: theme.textSecondary }}>
-              The submission requirements automatically change according to your department. Include the following details in your task PDF:
-            </p>
+            <div className="p-4 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 space-y-1.5 text-xs">
+              <span className="text-xs font-bold text-white block">
+                2 out of 3 Tasks Required
+              </span>
+              <p className="text-[11px] leading-relaxed text-cyan-200">
+                Founder Shaik Sowban posts 3 tasks per sprint week. Interns are required to select and submit any 2 completed tasks to maintain active cohort standing.
+              </p>
+            </div>
 
-            <div className="space-y-3 pt-1">
-              {activeDepartment.guidelines.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="p-3 rounded-2xl border space-y-1"
-                  style={{
-                    backgroundColor: theme.card,
-                    borderColor: theme.border
-                  }}
-                >
-                  <div className="flex items-center gap-2 font-bold text-xs" style={{ color: theme.accentChampagne }}>
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span>{item.label}</span>
-                  </div>
-                  <p className="text-[11px] leading-relaxed pl-5.5" style={{ color: theme.textSecondary }}>
-                    {item.detail}
-                  </p>
-                </div>
-              ))}
+            <div className="space-y-2 pt-1 text-xs">
+              <h4 className="font-bold text-[11px] uppercase tracking-wider" style={{ color: theme.textSecondary }}>
+                Pre-Submission Checklist
+              </h4>
+              <div className="space-y-1.5 text-[11px]" style={{ color: theme.textSecondary }}>
+                <p className="flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>Work prepared and exported as PDF document</span>
+                </p>
+                <p className="flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>Uploaded to Google Drive with Viewer access</span>
+                </p>
+                <p className="flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>No confidential keys or user passwords included</span>
+                </p>
+                <p className="flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>GitHub PR/commit linked if code repository updated</span>
+                </p>
+              </div>
             </div>
 
             <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-[11px] flex items-center gap-2 font-mono">
               <FolderCheck className="w-4 h-4 shrink-0 text-cyan-400" />
-              <span>Export as PDF and share from Google Drive</span>
+              <span>Verifiable ID generated on submission</span>
             </div>
           </section>
 

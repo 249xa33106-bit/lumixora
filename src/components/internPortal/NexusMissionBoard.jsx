@@ -3,8 +3,26 @@ import {
   CheckCircle2, Circle, AlertCircle, Clock, Calendar, FileText, Send,
   ArrowRight, Sparkles, Layers, ShieldCheck, ChevronRight, Check,
   ExternalLink, RotateCcw, AlertTriangle, Eye, HelpCircle, Download,
-  Copy, X, Lock, Flame, Compass, Target, BookmarkCheck, Plus, Edit3, Trash2
+  Copy, X, Lock, Flame, Compass, Target, BookmarkCheck, Plus, Edit3, Trash2,
+  GitBranch, UploadCloud
 } from 'lucide-react';
+import { db } from '../../config/firebase';
+import { setDoc, doc, deleteDoc } from 'firebase/firestore';
+
+const normalizeWeekLabel = (w) => {
+  const str = String(w || 'Week 01').trim();
+  const match = str.match(/week\s*0?(\d+)/i) || str.match(/sprint\s*0?(\d+)/i) || str.match(/w0?(\d+)/i);
+  if (match) {
+    const num = parseInt(match[1], 10);
+    return `Week ${String(num).padStart(2, '0')}`;
+  }
+  const digits = str.match(/\d+/);
+  if (digits) {
+    const num = parseInt(digits[0], 10);
+    return `Week ${String(num).padStart(2, '0')}`;
+  }
+  return 'Week 01';
+};
 
 export default function NexusMissionBoard({
   session,
@@ -12,75 +30,33 @@ export default function NexusMissionBoard({
   onNavigateTab,
   allottedTasks = [],
   submissions = [],
-  onOpenSubmitModal
+  onOpenSubmitModal,
+  isFounder: propIsFounder
 }) {
-  // Founder check
+  // Founder check (Recognizes all founder credentials & passed prop)
   const isFounder = useMemo(() => {
-    return session?.email?.includes('sowban') || session?.role === 'founder' || session?.isFounder === true;
-  }, [session]);
+    if (propIsFounder !== undefined) return Boolean(propIsFounder);
+    const email = (session?.email || '').toLowerCase().trim();
+    const id = (session?.id || '').toLowerCase().trim();
+    return (
+      session?.isFounder === true ||
+      session?.role === 'founder' ||
+      email.includes('sowban') ||
+      email.includes('founder') ||
+      email.includes('249xa33106') ||
+      id.includes('founder') ||
+      id.includes('249xa33106')
+    );
+  }, [propIsFounder, session]);
 
-  // ── SPRINT ROADMAP (Weeks 1 to 6) ──
+  // ── SPRINT ROADMAP (Weeks 1 to 6 — dynamically populated from Founder-posted tasks) ──
   const SPRINT_ROADMAP = [
-    {
-      week: 'Week 01',
-      num: 1,
-      title: 'Architecture & Strategy',
-      sub: 'Active Sprint',
-      startDate: '15 Nov 2026',
-      endDate: '29 Nov 2026',
-      status: 'active',
-      desc: 'Foundation sprint establishing core technical plans, competitive baselines, and quality criteria.'
-    },
-    {
-      week: 'Week 02',
-      num: 2,
-      title: 'Cross-Platform & Loops',
-      sub: 'Starts 30 Nov',
-      startDate: '30 Nov 2026',
-      endDate: '06 Dec 2026',
-      status: 'upcoming',
-      desc: 'Mobile viewport testing, responsive breakpoints, student referral viral loops and campaign funnels.'
-    },
-    {
-      week: 'Week 03',
-      num: 3,
-      title: 'Automated Test Regressions',
-      sub: 'Starts 07 Dec',
-      startDate: '07 Dec 2026',
-      endDate: '13 Dec 2026',
-      status: 'locked',
-      desc: 'Automated Playwright/Postman E2E suites, multi-channel editorial calendars, and user interview dossiers.'
-    },
-    {
-      week: 'Week 04',
-      num: 4,
-      title: 'Telemetry & Institutional B2B',
-      sub: 'Starts 14 Dec',
-      startDate: '14 Dec 2026',
-      endDate: '20 Dec 2026',
-      status: 'locked',
-      desc: 'College TPO value frameworks, production error monitoring, and multi-channel editorial scaling.'
-    },
-    {
-      week: 'Week 05',
-      num: 5,
-      title: 'Capstone Releases',
-      sub: 'Starts 21 Dec',
-      startDate: '21 Dec 2026',
-      endDate: '27 Dec 2026',
-      status: 'locked',
-      desc: 'Production release testing, live student campus drives, and verified bug bounty resolution.'
-    },
-    {
-      week: 'Week 06',
-      num: 6,
-      title: 'Graduation & Portfolio',
-      sub: 'Starts 28 Dec',
-      startDate: '28 Dec 2026',
-      endDate: '30 Dec 2026',
-      status: 'locked',
-      desc: 'Founder evaluation, executive letters of recommendation, and cryptographic certificate issuance.'
-    }
+    { week: 'Week 01', num: 1 },
+    { week: 'Week 02', num: 2 },
+    { week: 'Week 03', num: 3 },
+    { week: 'Week 04', num: 4 },
+    { week: 'Week 05', num: 5 },
+    { week: 'Week 06', num: 6 },
   ];
 
   const [selectedSprintWeek, setSelectedSprintWeek] = useState('Week 01');
@@ -97,10 +73,22 @@ export default function NexusMissionBoard({
     return Array.isArray(allottedTasks) ? allottedTasks : [];
   });
 
-  // Sync when prop updates
+  // Sync when prop updates with non-destructive merge (never wipes local tasks)
   useEffect(() => {
     if (Array.isArray(allottedTasks) && allottedTasks.length > 0) {
-      setTasksList(allottedTasks);
+      setTasksList(prevList => {
+        const map = new Map();
+        (Array.isArray(prevList) ? prevList : []).forEach(t => {
+          if (t && t.id) map.set(t.id, t);
+        });
+        allottedTasks.forEach(t => {
+          if (t && t.id) {
+            const existing = map.get(t.id);
+            map.set(t.id, existing ? { ...existing, ...t } : t);
+          }
+        });
+        return Array.from(map.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      });
     }
   }, [allottedTasks]);
 
@@ -122,11 +110,11 @@ export default function NexusMissionBoard({
 
   // Filter tasks for active department and selected sprint week
   const currentPool = useMemo(() => {
+    const sWeek = normalizeWeekLabel(selectedSprintWeek);
     return tasksList.filter(t => {
       const matchDept = !t.roleId || t.roleId === 'all' || t.roleId === activeRole?.id || t.department === activeRole?.id;
-      const tWeek = (t.week || t.sprint || 'Week 01').replace('Week ', 'Week 0').replace('Week 00', 'Week 0');
-      const sWeek = selectedSprintWeek.replace('Week ', 'Week 0').replace('Week 00', 'Week 0');
-      const matchWeek = tWeek === sWeek || t.week === selectedSprintWeek || t.sprint === selectedSprintWeek;
+      const tWeek = normalizeWeekLabel(t.week || t.sprint || 'Week 01');
+      const matchWeek = tWeek === sWeek;
       return matchDept && matchWeek;
     });
   }, [tasksList, activeRole?.id, selectedSprintWeek]);
@@ -211,53 +199,272 @@ export default function NexusMissionBoard({
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [templateModalTask, setTemplateModalTask] = useState(null);
   const [copiedTemplate, setCopiedTemplate] = useState(false);
+  const [copiedRich, setCopiedRich] = useState(false);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+
+  // GitHub Push state (per-intern profile)
+  const [ghUsername, setGhUsername] = useState(() => localStorage.getItem('lumixora_intern_gh_user') || '');
+  const [ghRepo, setGhRepo] = useState(() => localStorage.getItem('lumixora_intern_gh_repo') || 'lumixora-internship-deliverables');
+  const [ghBranch, setGhBranch] = useState('main');
+  const [ghFilePath, setGhFilePath] = useState('');
+  const [ghToken, setGhToken] = useState('');
+  const [ghCommitMsg, setGhCommitMsg] = useState('');
+  const [ghPushing, setGhPushing] = useState(false);
+  const [ghPushResult, setGhPushResult] = useState(null);
+  const [ghPushError, setGhPushError] = useState('');
+
+  useEffect(() => {
+    if (!templateModalOpen) return;
+    const weekSlug = (templateModalTask?.week || selectedSprintWeek || 'Week 01').toLowerCase().replace(/\s+/g, '-');
+    const titleSlug = (templateModalTask?.title || 'sprint-deliverable')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 48);
+    setGhFilePath(`${weekSlug}/${titleSlug || 'deliverable'}.md`);
+    setGhCommitMsg(`docs(${weekSlug}): submit ${templateModalTask?.title || 'Lumixora weekly deliverable'}`);
+    setGhPushError('');
+    setGhPushResult(null);
+  }, [templateModalOpen, templateModalTask, selectedSprintWeek]);
 
   // Generate standardized Markdown deliverable scaffold
   const generateScaffoldText = (task) => {
-    const taskTitle = task?.title || 'Weekly Sprint Deliverable';
+    const taskTitle = task?.title || 'Weekly Sprint Task';
     const weekLabel = task?.week || selectedSprintWeek;
-    const estHours = task?.estimatedHours || '15 Hours';
+    const track = activeRole?.title || 'Engineering & Operations Track';
+    const author = `${session?.name || 'Intern Scholar'} (ID: ${session?.id || 'LMX-B01'})`;
+    const dateStr = new Date().toLocaleDateString('en-GB');
+
     return `# LUMIXORA ENGINEERING & INNOVATION WORKPLACE
-## Official Sprint Deliverable Report • ${weekLabel}
+## Weekly Task Deliverable Document • ${weekLabel}
 ---
-**Project**: Lumixora (A Product of Vyomra)
-**Track**: ${activeRole?.title || 'Engineering & Operations Track'}
-**Mission / Deliverable**: ${taskTitle}
-**Author**: ${session?.name || 'Intern Scholar'} (ID: ${session?.id || 'LMX-B01'})
-**Date**: ${new Date().toLocaleDateString('en-GB')}
-**Status**: Ready for Founder Evaluation (Shaik Sowban)
+**Track / Department**: ${track}
+**Task Title**: ${taskTitle}
+**Author**: ${author}
+**Submission Date**: ${dateStr}
+**Evaluation Desk**: Founder Shaik Sowban
 
 ---
 
-### 1. Executive Summary & Objective
-<!-- Brief 2-3 sentence overview of what was built, audited, or executed, and its strategic utility to Lumixora -->
-- Summary: 
+### 1. Task Objective & Context
+Brief summary of the assigned weekly task, target objectives, and expected outcomes for Lumixora.
 
-### 2. Scope & Methodology
-<!-- Tools, environments, test viewports, datasets, or target frameworks used -->
-- Scope Covered: 
-- Tools Employed: 
+### 2. Department-Specific Work Executed
+- **Scope & Modules Covered**: [Outline specific flows, pages, research queries, or creative assets]
+- **Execution Methodology & Tools**: [Document testing steps, analytics tools, or design frameworks used]
+- **Key Findings & Evidence**: [Summarize test results, research synthesis, campaign metrics, or design links]
 
-### 3. Core Deliverable Links (Verified Artifacts)
-- Primary Artifact (Google Drive / GitHub / Figma): [Paste Link with Anyone with Link Can View]
-- Demonstration / Walkthrough (Loom / Video): [Optional Walkthrough Link]
-- Additional Notes / Supporting Spreadsheets: 
+### 3. Deliverable Links (Google Drive PDF)
+- **Google Drive PDF Link**: [Paste your accessible Google Drive link with "Anyone with link" set to "Viewer"]
+- **GitHub Contribution (Optional)**: [Pull Request or Commit URL if applicable]
 
-### 4. Findings, Test Cases & Impact Metrics
-<!-- Observed results, edge cases discovered, reproduction steps, or analytical conclusions -->
-| Component / Flow | Observed Behavior | Severity / Impact | Status |
-| :--- | :--- | :--- | :--- |
-| Core Flow 01 | Verified as expected | Baseline | PASSED |
-| Edge Case 02 | Handled securely | Standard | VERIFIED |
-
-### 5. Identified Challenges & Recommendations
-1. 
-2. 
-
-### 6. Intern Authenticity Attestation
-- Estimated Hours Invested: ${estHours}
-- Authenticity Attestation: I confirm all work herein represents verified, original engineering and analytical output for Lumixora.
+### 4. Authenticity Sign-Off
+I confirm that this deliverable represents original, student-conducted engineering and analytical work prepared for Lumixora.
 `;
+  };
+
+  const handleDownloadPdf = async (task) => {
+    setIsGeneratingPdf(true);
+    try {
+      const [{ default: jsPDF }] = await Promise.all([
+        import('jspdf')
+      ]);
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const taskTitle = task?.title || 'Weekly Sprint Task';
+      const weekLabel = task?.week || selectedSprintWeek;
+      const track = activeRole?.title || 'Engineering & Operations Track';
+      const author = `${session?.name || 'Intern Scholar'} (${session?.id || 'LMX-B01'})`;
+      const dateStr = new Date().toLocaleDateString('en-GB');
+
+      // Header Banner
+      doc.setFillColor(7, 28, 32);
+      doc.rect(0, 0, pageWidth, 32, 'F');
+      doc.setTextColor(24, 184, 172);
+      doc.setFontSize(8.5);
+      doc.setFont('helvetica', 'bold');
+      doc.text('LUMIXORA NEXUS INNOVATION WORKSPACE', 14, 11);
+      doc.setTextColor(248, 246, 240);
+      doc.setFontSize(14);
+      doc.text(`Weekly Task Deliverable • ${weekLabel}`, 14, 20);
+      doc.setTextColor(245, 214, 168);
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`Department: ${track}  |  Author: ${author}  |  Date: ${dateStr}`, 14, 27);
+
+      let y = 42;
+      const addSection = (title, bodyText) => {
+        if (y > 265) { doc.addPage(); y = 18; }
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10.5);
+        doc.setTextColor(14, 132, 123);
+        doc.text(title, 14, y);
+        y += 5;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9.5);
+        doc.setTextColor(40, 50, 60);
+        const lines = doc.splitTextToSize(bodyText || '—', pageWidth - 28);
+        doc.text(lines, 14, y);
+        y += lines.length * 4.6 + 6;
+      };
+
+      addSection('1. Task Title & Objective', `${taskTitle}\nCompleted work aligned with assigned weekly sprint requirements.`);
+      addSection('2. Scope & Execution Methodology', 'Summary of modules evaluated, test matrix or research synthesis conducted, and key outcomes.');
+      addSection('3. Google Drive PDF Submission', 'Upload your completed task PDF to Google Drive. Set General Access to "Anyone with the link" and Permission to "Viewer".');
+      addSection('4. Authenticity Attestation', 'I confirm all work herein represents verified, original output prepared for Lumixora.');
+
+      const safeWeek = weekLabel.replace(/\s+/g, '_');
+      doc.save(`Lumixora_${track.replace(/[^a-zA-Z0-9]/g, '_')}_${safeWeek}_Task.pdf`);
+    } catch (_) {
+      // fallback
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
+
+  const handlePushToGithub = async (e) => {
+    e?.preventDefault();
+    const owner = ghUsername.trim();
+    const repo = ghRepo.trim();
+    const token = ghToken.trim();
+    const path = ghFilePath.trim().replace(/^\/+/, '');
+    const branch = ghBranch.trim() || 'main';
+
+    if (!owner || !repo || !token || !path) {
+      setGhPushError('Please enter your GitHub Username, Repository Name, File Path, and Personal Access Token.');
+      return;
+    }
+
+    localStorage.setItem('lumixora_intern_gh_user', owner);
+    localStorage.setItem('lumixora_intern_gh_repo', repo);
+
+    setGhPushing(true);
+    setGhPushError('');
+    setGhPushResult(null);
+
+    try {
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      };
+
+      // 1. Check if repo exists; if 404, create it in the intern's GitHub account
+      const repoCheck = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers });
+      if (repoCheck.status === 404) {
+        const createRes = await fetch('https://api.github.com/user/repos', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            name: repo,
+            description: 'Official Lumixora Internship Sprint Deliverables & Engineering Reports',
+            private: false,
+            auto_init: true
+          })
+        });
+        if (!createRes.ok) {
+          const errData = await createRes.json().catch(() => ({}));
+          throw new Error(errData.message || `Failed to create repository ${owner}/${repo}`);
+        }
+        // Brief pause so GitHub initializes default branch
+        await new Promise(r => setTimeout(r, 1200));
+      } else if (!repoCheck.ok) {
+        const errData = await repoCheck.json().catch(() => ({}));
+        throw new Error(errData.message || 'Unable to access GitHub repository. Check username & token permissions.');
+      }
+
+      // 2. Check if file already exists to get its sha for updating
+      let existingSha;
+      const fileCheck = await fetch(
+        `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`,
+        { headers }
+      );
+      if (fileCheck.ok) {
+        const existingData = await fileCheck.json();
+        existingSha = existingData.sha;
+      }
+
+      // 3. Encode Markdown content safely to Base64
+      const markdownContent = generateScaffoldText(templateModalTask);
+      const base64Content = btoa(unescape(encodeURIComponent(markdownContent)));
+
+      const putRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          message: ghCommitMsg.trim() || `docs: submit Lumixora deliverable (${path})`,
+          content: base64Content,
+          branch,
+          ...(existingSha ? { sha: existingSha } : {})
+        })
+      });
+
+      const putData = await putRes.json().catch(() => ({}));
+      if (!putRes.ok) {
+        throw new Error(putData.message || `GitHub push failed (${putRes.status})`);
+      }
+
+      const htmlUrl = putData?.content?.html_url || `https://github.com/${owner}/${repo}/blob/${branch}/${path}`;
+      setGhPushResult({ htmlUrl, commitSha: putData?.commit?.sha?.slice(0, 7) || 'committed' });
+    } catch (err) {
+      setGhPushError(err?.message || 'Failed to push to GitHub.');
+    } finally {
+      setGhPushing(false);
+    }
+  };
+
+  const copyFormattedTemplate = async (task) => {
+    const taskTitle = task?.title || 'Weekly Sprint Task';
+    const weekLabel = task?.week || selectedSprintWeek;
+    const track = activeRole?.title || 'Engineering & Operations Track';
+    const author = `${session?.name || 'Intern Scholar'} (ID: ${session?.id || 'LMX-B01'})`;
+    const dateStr = new Date().toLocaleDateString('en-GB');
+
+    const html = `
+      <div style="font-family: Arial, sans-serif; color: #111827; line-height: 1.5;">
+        <h1 style="margin-bottom: 4px; color: #071C20;">LUMIXORA NEXUS INNOVATION WORKSPACE</h1>
+        <h2 style="margin-top: 0; color: #0E847B;">Weekly Task Deliverable &bull; ${weekLabel}</h2>
+        <hr />
+        <p><strong>Department / Track:</strong> ${track}<br/>
+        <strong>Task Title:</strong> ${taskTitle}<br/>
+        <strong>Author:</strong> ${author}<br/>
+        <strong>Date:</strong> ${dateStr}<br/>
+        <strong>Evaluation:</strong> Founder Review (Shaik Sowban)</p>
+        <hr />
+        <h3>1. Task Objective &amp; Context</h3>
+        <p>Brief summary of the assigned weekly task and target objectives.</p>
+        <h3>2. Department-Specific Work Executed</h3>
+        <ul>
+          <li><strong>Scope &amp; Modules:</strong> Specific flows, pages, or datasets evaluated</li>
+          <li><strong>Execution Methodology:</strong> Steps taken and tools employed</li>
+          <li><strong>Key Findings &amp; Evidence:</strong> Summary of results and outcomes</li>
+        </ul>
+        <h3>3. Deliverable Links</h3>
+        <ul>
+          <li><strong>Google Drive PDF Link:</strong> [Paste link with Anyone with link set to Viewer]</li>
+          <li><strong>GitHub Contribution (Optional):</strong> [PR or Commit URL]</li>
+        </ul>
+        <h3>4. Authenticity Attestation</h3>
+        <p>I confirm that all work herein represents verified, original output prepared for Lumixora.</p>
+      </div>
+    `;
+    const plain = generateScaffoldText(task);
+    try {
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/html': new Blob([html], { type: 'text/html' }),
+            'text/plain': new Blob([plain], { type: 'text/plain' })
+          })
+        ]);
+      } else {
+        await navigator.clipboard.writeText(plain);
+      }
+    } catch {
+      await navigator.clipboard.writeText(plain);
+    }
+    setCopiedRich(true);
+    setTimeout(() => setCopiedRich(false), 2500);
   };
 
   // ── FOUNDER TASK CREATOR / EDITOR MODAL STATE ──
@@ -315,36 +522,56 @@ export default function NexusMissionBoard({
       ? taskForm.skills.split(',').map(s => s.trim()).filter(Boolean)
       : taskForm.skills;
 
+    const normWeek = normalizeWeekLabel(taskForm.week);
+    let savedTaskObj;
     let updatedTasks;
     if (editingTaskId) {
       updatedTasks = tasksList.map(t => {
         if (t.id === editingTaskId) {
-          return {
+          savedTaskObj = {
             ...t,
             ...taskForm,
+            roleId: taskForm.roleId || t.roleId || activeRole?.id || 'software_testing',
+            department: taskForm.roleId || t.department || activeRole?.id || 'software_testing',
+            week: normWeek,
             skills: skillsArray,
-            sprint: taskForm.week,
+            sprint: normWeek,
+            deliverables: taskForm.deliverables || 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
+            submissionRequirements: taskForm.deliverables || 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
             updatedAt: new Date().toISOString()
           };
+          return savedTaskObj;
         }
         return t;
       });
     } else {
-      const newTask = {
-        id: `task_${Date.now()}`,
+      savedTaskObj = {
+        id: `task_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         ...taskForm,
+        roleId: taskForm.roleId || activeRole?.id || 'software_testing',
+        department: taskForm.roleId || activeRole?.id || 'software_testing',
+        week: normWeek,
         skills: skillsArray,
-        sprint: taskForm.week,
+        sprint: normWeek,
+        deliverables: taskForm.deliverables || 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
+        submissionRequirements: taskForm.deliverables || 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
+        status: 'pending',
         createdAt: new Date().toISOString()
       };
-      updatedTasks = [newTask, ...tasksList];
+      updatedTasks = [savedTaskObj, ...tasksList];
     }
 
     setTasksList(updatedTasks);
+    setSelectedSprintWeek(normWeek);
     try {
       localStorage.setItem('lumixora_cohort_allotted_tasks', JSON.stringify(updatedTasks));
       window.dispatchEvent(new Event('lumixora_tasks_updated'));
     } catch (_) {}
+    if (savedTaskObj?.id) {
+      try {
+        setDoc(doc(db, 'intern_allotted_tasks', savedTaskObj.id), savedTaskObj, { merge: true }).catch(() => {});
+      } catch (_) {}
+    }
     setPostTaskModalOpen(false);
   };
 
@@ -355,6 +582,9 @@ export default function NexusMissionBoard({
       try {
         localStorage.setItem('lumixora_cohort_allotted_tasks', JSON.stringify(updated));
         window.dispatchEvent(new Event('lumixora_tasks_updated'));
+      } catch (_) {}
+      try {
+        deleteDoc(doc(db, 'intern_allotted_tasks', taskId)).catch(() => {});
       } catch (_) {}
     }
   };
@@ -393,13 +623,12 @@ export default function NexusMissionBoard({
         {/* 6 Sprint Tabs */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
           {SPRINT_ROADMAP.map((sprint) => {
-            const isSelected = selectedSprintWeek === sprint.week;
-            const sprintTasksCount = tasksList.filter(t => {
+            const isSelected = normalizeWeekLabel(selectedSprintWeek) === sprint.week;
+            const sprintTasks = tasksList.filter(t => {
               const matchDept = !t.roleId || t.roleId === 'all' || t.roleId === activeRole?.id || t.department === activeRole?.id;
-              const tWeek = (t.week || t.sprint || 'Week 01').replace('Week ', 'Week 0').replace('Week 00', 'Week 0');
-              const sWeek = sprint.week.replace('Week ', 'Week 0').replace('Week 00', 'Week 0');
-              return matchDept && (tWeek === sWeek || t.week === sprint.week || t.sprint === sprint.week);
-            }).length;
+              return matchDept && normalizeWeekLabel(t.week || t.sprint || 'Week 01') === sprint.week;
+            });
+            const sprintTasksCount = sprintTasks.length;
 
             return (
               <button
@@ -423,11 +652,11 @@ export default function NexusMissionBoard({
                     <span className="text-slate-600 text-[9px]">0 tasks</span>
                   )}
                 </div>
-                <p className={`text-xs font-extrabold truncate ${isSelected ? 'text-white' : 'text-slate-300'}`}>
-                  {sprint.title}
+                <p className={`text-xs font-extrabold truncate ${isSelected ? 'text-white' : sprintTasksCount > 0 ? 'text-slate-200' : 'text-slate-500'}`}>
+                  {sprintTasksCount > 0 ? sprintTasks[0].title : 'No Task Posted'}
                 </p>
                 <p className="text-[10px] text-slate-500 truncate mt-0.5">
-                  {sprint.sub}
+                  {sprintTasksCount > 0 ? 'Posted by Founder' : 'Awaiting Founder'}
                 </p>
               </button>
             );
@@ -533,9 +762,10 @@ export default function NexusMissionBoard({
       {/* ── MISSION CARDS OR AWAITING FOUNDER TASKS STATE ── */}
       {currentPool.length > 0 ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {currentPool.map((task) => {
+          {currentPool.map((task, index) => {
             const isSelected = selectedMissions.includes(task.id);
             const status = getTaskStatus(task.id);
+            const missionNum = `Mission ${String(index + 1).padStart(2, '0')}`;
             return (
               <div
                 key={task.id}
@@ -548,8 +778,8 @@ export default function NexusMissionBoard({
               >
                 {/* Header Badge Row */}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 text-slate-400 border border-white/10 uppercase tracking-widest font-bold">
-                    {task.week || selectedSprintWeek}
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 text-cyan-300 border border-white/10 uppercase tracking-widest font-bold">
+                    {task.missionNumber || missionNum} &bull; {task.week || selectedSprintWeek}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${status.color}`}>
@@ -624,7 +854,7 @@ export default function NexusMissionBoard({
                         setTemplateModalTask(task);
                         setTemplateModalOpen(true);
                       }}
-                      className="w-full py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-white/10 cursor-pointer transition-all"
+                      className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-cyan-300 hover:text-white font-bold text-xs flex items-center justify-center gap-2 border border-cyan-500/20 cursor-pointer transition-all shadow-sm"
                     >
                       <FileText className="w-3.5 h-3.5 text-cyan-400" />
                       <span>Get Official Lumixora Template</span>
@@ -638,10 +868,10 @@ export default function NexusMissionBoard({
                           onNavigateTab('submission_studio');
                         }
                       }}
-                      className="w-full py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 font-bold text-xs flex items-center justify-center gap-1.5 border border-cyan-500/30 cursor-pointer transition-all"
+                      className="w-full py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 font-bold text-xs flex items-center justify-center gap-2 border border-cyan-500/30 cursor-pointer transition-all shadow-sm hover:brightness-105 active:scale-95"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      <span>Submit Deliverable for Mission</span>
+                      <span>Submit Deliverable for {task.missionNumber || missionNum}</span>
                     </button>
 
                     {/* Founder Edit & Delete Controls */}
@@ -806,71 +1036,102 @@ export default function NexusMissionBoard({
         </div>
       </div>
 
-      {/* ── DELIVERABLE TEMPLATE MODAL ── */}
+      {/* ── WEEKLY TASK PDF REQUIREMENTS & SUBMISSION GUIDE MODAL ── */}
       {templateModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-          <div className="relative w-full max-w-2xl bg-[#0b0f1c] border border-cyan-500/30 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="relative w-full max-w-2xl bg-[#091D22] border border-[#29494C] rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto custom-scrollbar text-xs">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-[#29494C] pb-3 gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-xl bg-cyan-500/10 text-[#18B8AC] border border-[#18B8AC]/30 flex items-center justify-center">
                   <FileText className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-white">
-                    Official Lumixora Deliverable Template
+                  <h3 className="text-sm font-black text-[#F8F6F0]">
+                    Weekly Task PDF Guidelines
                   </h3>
-                  <p className="text-[11px] text-gray-400">
-                    {templateModalTask?.title || 'Standardized Sprint Scaffold'}
+                  <p className="text-[11px] text-[#A1B8B9]">
+                    {templateModalTask?.title || 'Weekly Sprint Task'} &bull; {selectedSprintWeek}
                   </p>
                 </div>
               </div>
+
               <button
                 onClick={() => setTemplateModalOpen(false)}
-                className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-white/10"
+                className="text-gray-400 hover:text-white p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-gray-300">
-              Use this standardized template to document your mission findings. You can copy the Markdown scaffold directly into your Google Docs, GitHub README, or Notion document before submitting.
-            </p>
-
-            <div className="p-4 rounded-2xl bg-black/70 border border-white/10 font-mono text-[11px] text-gray-300 whitespace-pre-wrap overflow-x-auto max-h-72 custom-scrollbar">
-              {generateScaffoldText(templateModalTask)}
+            {/* Sprint Rule Reminder */}
+            <div className="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <span className="text-[#F5D6A8] font-bold block text-xs">Sprint Deliverable Target: 2 Tasks</span>
+                <span className="text-[11px] text-[#A1B8B9]">
+                  Founder Shaik Sowban posts 3 tasks per week. Select and complete any 2 out of 3 tasks to earn full sprint credit.
+                </span>
+              </div>
+              <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-[#18B8AC]/20 text-[#18B8AC] border border-[#18B8AC]/30 shrink-0">
+                2 Required
+              </span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10 flex-wrap">
-              <span className="text-[11px] text-gray-400">
-                Format: Standardized Markdown • Startup Grade
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(generateScaffoldText(templateModalTask));
-                    setCopiedTemplate(true);
-                    setTimeout(() => setCopiedTemplate(false), 2500);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-extrabold text-xs flex items-center gap-1.5 shadow-md shadow-cyan-400/20 cursor-pointer"
-                >
-                  {copiedTemplate ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>{copiedTemplate ? 'Copied!' : 'Copy Markdown'}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    const blob = new Blob([generateScaffoldText(templateModalTask)], { type: 'text/markdown' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `Lumixora_Deliverable_Template.md`;
-                    a.click();
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs flex items-center gap-1.5 border border-white/10 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Download .md</span>
-                </button>
+            {/* Department-Specific Guidelines */}
+            <div className="space-y-2.5">
+              <h4 className="font-bold text-xs text-[#F8F6F0] flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Include the Following in Your Task PDF:</span>
+              </h4>
+              <div className="p-4 rounded-2xl bg-[#102B30] border border-[#29494C] space-y-2 text-[11px] text-[#A1B8B9] leading-relaxed">
+                <p><strong className="text-white">1. Task Title & Scope:</strong> Clearly state the task name, module, and target objective.</p>
+                <p><strong className="text-white">2. Methodology & Execution:</strong> Outline the steps taken, tools employed, and test matrix / analysis.</p>
+                <p><strong className="text-white">3. Findings & Evidence:</strong> Include annotated screenshots, logs, data tables, or code references.</p>
+                <p><strong className="text-white">4. Identified Blockers & Recommendations:</strong> Highlight any hurdles faced and actionable next steps.</p>
+                <p><strong className="text-white">5. Authenticity Sign-off:</strong> Confirm the work represents original engineering/analytical effort.</p>
               </div>
+            </div>
+
+            {/* Google Drive Upload Instructions */}
+            <div className="space-y-2.5">
+              <h4 className="font-bold text-xs text-[#F5D6A8] flex items-center gap-1.5">
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>Google Drive Submission Instructions:</span>
+              </h4>
+              <ol className="p-4 rounded-2xl bg-[#102B30] border border-[#29494C] space-y-1.5 list-decimal list-inside text-[11px] text-[#A1B8B9] leading-relaxed">
+                <li>Upload your completed task PDF to Google Drive.</li>
+                <li>Right-click the file and select <strong className="text-white">Share</strong>.</li>
+                <li>Change General Access to <strong className="text-white">Anyone with the link</strong>.</li>
+                <li>Set permission to <strong className="text-white">Viewer</strong>.</li>
+                <li>Paste the sharing link into the Submission Studio.</li>
+              </ol>
+            </div>
+
+            {/* Footer Actions */}
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#29494C]">
+              <button
+                type="button"
+                onClick={() => setTemplateModalOpen(false)}
+                className="px-4 py-2.5 rounded-xl border border-[#29494C] text-[#A1B8B9] hover:text-white text-xs font-bold transition-all cursor-pointer hover:bg-white/5"
+              >
+                Close
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTemplateModalOpen(false);
+                  if (onOpenSubmitModal) {
+                    onOpenSubmitModal(templateModalTask);
+                  } else if (onNavigateTab) {
+                    onNavigateTab('submission_studio');
+                  }
+                }}
+                className="px-6 py-2.5 rounded-xl bg-[#18B8AC] hover:bg-[#159d93] text-[#071C20] font-black text-xs flex items-center gap-2 shadow-lg shadow-[#18B8AC]/25 cursor-pointer transition-all active:scale-95"
+              >
+                <Send className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Proceed to Submission Studio</span>
+              </button>
             </div>
           </div>
         </div>

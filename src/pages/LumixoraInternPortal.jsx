@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   PlusCircle, Trash2, Edit3, X, RotateCcw,
-  Award, CheckCircle2, Clock, Calendar, FileText, Send, Link2, 
+  Award, CheckCircle2, Clock, Calendar, FileText, Send, Link2,
   Sparkles, Shield, User, Users, ArrowLeft, ArrowRight, ExternalLink, Copy, Check,
-  AlertCircle, Lock, ChevronRight, Video, Download, RefreshCw,
-  LogOut, Filter, Search, Layers, Zap, BookOpen, MessageSquare,
+  AlertCircle, Lock, ChevronRight, ChevronDown, Video, Download, RefreshCw,
+  LogOut, Filter, Search, Layers, Zap, BookOpen, MessageSquare, Bell,
   ThumbsUp, CheckSquare, Eye, Briefcase, GraduationCap, Share2, Printer,
   ShieldCheck, CheckCheck, Mail, Compass, Lightbulb, TrendingUp
 } from 'lucide-react';
@@ -15,6 +15,8 @@ import CertificateRenderer, { CERTIFICATE_STYLES } from '../components/Certifica
 import EvaluatorReviewDrawer from '../components/EvaluatorReviewDrawer';
 import { notifyFounder, notifyFounderInternLogin, sendInternPasscodeEmail } from '../services/founderNotificationService';
 import { isFounderEmail } from '../utils/authSecurity';
+import { db } from '../config/firebase';
+import { collection, onSnapshot, setDoc, doc, deleteDoc } from 'firebase/firestore';
 
 // ── Nexus Modular Workplace Components ──
 import NexusMissionControl from '../components/internPortal/NexusMissionControl';
@@ -27,6 +29,22 @@ import NexusInternPassport from '../components/internPortal/NexusInternPassport'
 import NexusAiMentor from '../components/internPortal/NexusAiMentor';
 import NexusInnovationArena from '../components/internPortal/NexusInnovationArena';
 import NexusResourceHub from '../components/internPortal/NexusResourceHub';
+
+// ── Standardized Sprint Week Normalizer ──
+export const normalizeWeekLabel = (w) => {
+  const str = String(w || 'Week 01').trim();
+  const match = str.match(/week\s*0?(\d+)/i) || str.match(/sprint\s*0?(\d+)/i) || str.match(/w0?(\d+)/i);
+  if (match) {
+    const num = parseInt(match[1], 10);
+    return `Week ${String(num).padStart(2, '0')}`;
+  }
+  const digits = str.match(/\d+/);
+  if (digits) {
+    const num = parseInt(digits[0], 10);
+    return `Week ${String(num).padStart(2, '0')}`;
+  }
+  return 'Week 01';
+};
 
 // ── The 4 Real Official Intern Roles & Specifications (20 Selected Batch 01 Interns) ──
 // ── Suggested Curricular Templates for Founder to Import On-Demand ──
@@ -503,6 +521,31 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
   const [selectedRosterFilter, setSelectedRosterFilter] = useState('all');
   const [viewingRoleId, setViewingRoleId] = useState(null);
 
+  // Theme & Navigation Controls (Reference Image Design System)
+  const [isLightMode, setIsLightMode] = useState(() => {
+    try {
+      return localStorage.getItem('lumixora_nexus_theme') === 'light';
+    } catch (_) {
+      return false;
+    }
+  });
+
+  const toggleTheme = () => {
+    setIsLightMode(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('lumixora_nexus_theme', next ? 'light' : 'dark');
+      } catch (_) {}
+      return next;
+    });
+  };
+
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [isDeptNavOpen, setIsDeptNavOpen] = useState(false);
+
   // Evaluator Review Drawer State
   const [evaluatorDrawerOpen, setEvaluatorDrawerOpen] = useState(false);
   const [selectedEvalDeliverable, setSelectedEvalDeliverable] = useState(null);
@@ -545,12 +588,69 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
     return [];
   });
 
-  // Persist allotted tasks to localStorage
+  // Persist allotted tasks to localStorage + broadcast update
   useEffect(() => {
     try {
       localStorage.setItem('lumixora_cohort_allotted_tasks', JSON.stringify(allottedTasks));
     } catch (e) {}
   }, [allottedTasks]);
+
+  // Listen for cross-component / cross-tab task updates (e.g. from NexusMissionBoard)
+  useEffect(() => {
+    const syncFromStorage = () => {
+      try {
+        const saved = localStorage.getItem('lumixora_cohort_allotted_tasks');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) setAllottedTasks(parsed);
+        }
+      } catch (e) {}
+    };
+    window.addEventListener('lumixora_tasks_updated', syncFromStorage);
+    window.addEventListener('storage', syncFromStorage);
+    return () => {
+      window.removeEventListener('lumixora_tasks_updated', syncFromStorage);
+      window.removeEventListener('storage', syncFromStorage);
+    };
+  }, []);
+
+  // Real-Time Firestore Sync for Intern Allotted Tasks (visible to all interns across devices)
+  // Non-destructive Map merge: Never drops locally posted tasks during sync
+  useEffect(() => {
+    try {
+      const unsub = onSnapshot(collection(db, 'intern_allotted_tasks'), (snap) => {
+        const cloudTasks = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          if (data && (data.title || data.id)) {
+            cloudTasks.push({ id: d.id, ...data });
+          }
+        });
+        if (cloudTasks.length > 0) {
+          setAllottedTasks((prevLocal) => {
+            const map = new Map();
+            (Array.isArray(prevLocal) ? prevLocal : []).forEach(t => {
+              if (t && t.id) map.set(t.id, t);
+            });
+            cloudTasks.forEach(t => {
+              if (t && t.id) {
+                const existing = map.get(t.id);
+                map.set(t.id, existing ? { ...existing, ...t } : t);
+              }
+            });
+            const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+            try {
+              localStorage.setItem('lumixora_cohort_allotted_tasks', JSON.stringify(merged));
+            } catch (_) {}
+            return merged;
+          });
+        }
+      }, () => {});
+      return () => unsub();
+    } catch (e) {
+      return undefined;
+    }
+  }, []);
 
   // Founder Shaik Sowban Task Modal State
   const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -734,12 +834,16 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
   const [taskForm, setTaskForm] = useState({
     id: '',
     roleId: '',
-    week: 'Week 1',
-    sprint: 'Week 1',
+    week: 'Week 01',
+    sprint: 'Week 01',
     title: '',
+    tagline: '',
     description: '',
-    submissionRequirements: 'Google Drive Link, GitHub Repository, or PDF Report',
-    dueDate: '2026-11-28'
+    deliverables: 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
+    submissionRequirements: 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
+    estimatedHours: '8-10 hours',
+    dueDate: '2026-11-29',
+    skills: 'Technical Analysis, Execution Rigor'
   });
 
   useEffect(() => {
@@ -868,48 +972,77 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
 
   // Tasks allotted specifically for the active track
   const roleAllottedTasks = useMemo(() => {
-    return allottedTasks.filter(t => t.roleId === activeRole.id || t.roleId === 'all');
+    return allottedTasks.filter(t => !t.roleId || t.roleId === 'all' || t.roleId === activeRole.id || t.department === activeRole.id);
   }, [allottedTasks, activeRole.id]);
 
   // Handlers for Founder Task Management
   const handleSaveAllottedTask = (e) => {
     e.preventDefault();
     if (!taskForm.title.trim()) return;
-    const taskId = taskForm.id || `task-${Date.now()}`;
+    const taskId = taskForm.id || `task_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const targetRoleId = taskForm.roleId || activeRole.id;
+    const normWeek = normalizeWeekLabel(taskForm.week || 'Week 01');
+    const skillsArray = typeof taskForm.skills === 'string'
+      ? taskForm.skills.split(',').map(s => s.trim()).filter(Boolean)
+      : (taskForm.skills || ['Technical Rigor', 'Execution']);
+
     const newTask = {
       ...taskForm,
       id: taskId,
       roleId: targetRoleId,
-      sprint: taskForm.week || 'Week 1',
+      department: targetRoleId,
+      week: normWeek,
+      sprint: normWeek,
+      skills: skillsArray,
+      tagline: taskForm.tagline || '',
+      estimatedHours: taskForm.estimatedHours || '8-10 hours',
+      deliverables: taskForm.submissionRequirements || taskForm.deliverables || 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
+      submissionRequirements: taskForm.submissionRequirements || taskForm.deliverables || 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
       status: 'pending',
-      createdAt: new Date().toISOString()
+      createdAt: taskForm.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     };
+
     setAllottedTasks(prev => {
       const existingIdx = prev.findIndex(t => t.id === taskId);
-      if (existingIdx >= 0) {
-        const updated = [...prev];
-        updated[existingIdx] = newTask;
-        return updated;
-      }
-      return [...prev, newTask];
+      const next = existingIdx >= 0
+        ? prev.map((t, i) => (i === existingIdx ? newTask : t))
+        : [newTask, ...prev];
+      try {
+        localStorage.setItem('lumixora_cohort_allotted_tasks', JSON.stringify(next));
+        window.dispatchEvent(new Event('lumixora_tasks_updated'));
+      } catch (_) {}
+      return next;
     });
+
+    // Persist to Firestore so all interns see the posted task immediately
+    try {
+      setDoc(doc(db, 'intern_allotted_tasks', taskId), newTask, { merge: true }).catch(() => {});
+    } catch (_) {}
+
     setTaskModalOpen(false);
     setTaskForm({
       id: '',
       roleId: activeRole.id,
-      week: 'Week 1',
-      sprint: 'Week 1',
+      week: 'Week 01',
+      sprint: 'Week 01',
       title: '',
+      tagline: '',
       description: '',
-      submissionRequirements: 'Google Drive Link, GitHub Repository, or PDF Report',
-      dueDate: '2026-11-28'
+      deliverables: 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
+      submissionRequirements: 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
+      estimatedHours: '8-10 hours',
+      dueDate: '2026-11-29',
+      skills: 'Technical Analysis, Execution Rigor'
     });
   };
 
   const handleDeleteTask = (taskId) => {
     if (window.confirm('Delete this allotted task from the curriculum?')) {
       setAllottedTasks(prev => prev.filter(t => t.id !== taskId));
+      try {
+        deleteDoc(doc(db, 'intern_allotted_tasks', taskId)).catch(() => {});
+      } catch (_) {}
     }
   };
 
@@ -1290,94 +1423,95 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
   }, [selectedRosterFilter]);
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // 1. UNIQUE INTERN LOGIN SCREEN — Premium Purple/Blue Split-Layout Design
+  // 1. UNIQUE INTERN LOGIN SCREEN — Ultra-Modern Executive Obsidian Grade
   // ─────────────────────────────────────────────────────────────────────────────
   if (!session) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[#1a0a3e] via-[#2d1b69] to-[#1e1145] text-white relative overflow-hidden font-sans">
+      <div className="min-h-screen bg-[#05070E] text-slate-100 relative overflow-hidden font-sans selection:bg-cyan-500 selection:text-black">
         
         {/* Return to Lumixora Home Button */}
         {onBackHome && (
           <button
             onClick={onBackHome}
-            className="fixed top-6 left-6 z-50 px-4 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-full backdrop-blur-2xl transition-all border border-white/20 flex items-center gap-2 shadow-2xl cursor-pointer"
+            className="fixed top-5 left-5 z-50 px-4 py-2 bg-white/[0.05] hover:bg-white/10 text-slate-200 text-xs font-bold rounded-full backdrop-blur-2xl transition-all border border-white/10 flex items-center gap-2 shadow-2xl cursor-pointer hover:border-cyan-500/40"
             title="Return to Lumixora Home"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Home</span>
+            <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Back to Lumixora</span>
           </button>
         )}
 
-        {/* ── Ambient Gradient Orbs ── */}
-        <div className="absolute top-0 left-0 w-[600px] h-[600px] bg-purple-500/20 rounded-full blur-[180px] pointer-events-none -z-10" />
-        <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-blue-500/15 rounded-full blur-[160px] pointer-events-none -z-10" />
-        <div className="absolute top-1/2 left-1/2 w-[400px] h-[400px] bg-violet-400/10 rounded-full blur-[140px] pointer-events-none -z-10 -translate-x-1/2 -translate-y-1/2" />
+        {/* ── Ambient Radial Gradient Glows ── */}
+        <div className="absolute top-0 left-1/4 w-[700px] h-[700px] bg-cyan-500/[0.07] rounded-full blur-[180px] pointer-events-none -z-10" />
+        <div className="absolute bottom-0 right-10 w-[600px] h-[600px] bg-blue-600/[0.07] rounded-full blur-[180px] pointer-events-none -z-10" />
+        <div className="absolute top-1/2 right-1/3 w-[500px] h-[500px] bg-purple-600/[0.05] rounded-full blur-[160px] pointer-events-none -z-10" />
 
         {/* ── Main Content: Two-Column Split Layout ── */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-10 min-h-[calc(100vh-80px)]">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center min-h-[calc(100vh-160px)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-8 sm:py-14 min-h-screen flex items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center w-full">
 
-            {/* ══════ LEFT COLUMN: Hero Content ══════ */}
-            <div className="space-y-6 sm:space-y-8">
+            {/* ══════ LEFT COLUMN: Hero & Track Showcase (7 cols) ══════ */}
+            <div className="lg:col-span-7 space-y-7">
               
-              {/* Cohort Badge */}
-              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 border border-white/20 text-white/90 text-xs font-semibold backdrop-blur-sm shadow-lg">
-                <Users className="w-4 h-4 text-purple-300" />
-                <span>Lumixora Intern OS</span>
-                <span className="text-purple-300">•</span>
-                <span>Cohort Batch 01</span>
+              {/* Cohort Live Badge */}
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-mono font-bold shadow-lg shadow-cyan-500/10">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>LUMIXORA NEXUS OS</span>
+                <span className="text-white/30">•</span>
+                <span>BATCH 01 COHORT ACTIVE</span>
               </div>
 
               {/* Hero Title */}
-              <div>
-                <h1 className="text-4xl sm:text-5xl lg:text-[3.4rem] font-black leading-[1.1] tracking-tight">
-                  <span className="text-white">Unique Intern</span>
-                  <br />
-                  <span className="bg-gradient-to-r from-purple-300 via-violet-200 to-indigo-300 bg-clip-text text-transparent">Authentication</span>
-                  <span className="text-white"> System</span>
+              <div className="space-y-3">
+                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black leading-[1.08] tracking-tight text-white">
+                  Where Talent Becomes <br />
+                  <span className="bg-gradient-to-r from-cyan-400 via-blue-400 to-purple-400 bg-clip-text text-transparent">
+                    Startup Impact.
+                  </span>
                 </h1>
-                <p className="text-base sm:text-lg text-white/70 mt-4 max-w-md leading-relaxed">
-                  Your gateway to knowledge, opportunities and a future with Lumixora.
+                <p className="text-sm sm:text-base text-slate-400 max-w-xl leading-relaxed">
+                  The executive operating system for Lumixora interns. Real-world engineering sprints, cryptographically verifiable telemetry, direct founder mentorship, and peer-reviewed deliverables.
                 </p>
               </div>
 
-              {/* Trust Badges Row */}
-              <div className="flex flex-wrap gap-3">
+              {/* Trust & Quality Metric Chips */}
+              <div className="flex flex-wrap gap-2.5">
                 {[
-                  { icon: <Shield className="w-4 h-4" />, label: 'Secure Access', color: 'text-green-300' },
-                  { icon: <CheckCircle2 className="w-4 h-4" />, label: 'Verified Interns', color: 'text-emerald-300' },
-                  { icon: <Sparkles className="w-4 h-4" />, label: 'Exciting Opportunities', color: 'text-yellow-300' },
-                  { icon: <Users className="w-4 h-4" />, label: 'Grow Together', color: 'text-blue-300' },
-                ].map((badge, i) => (
+                  { icon: <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />, label: 'SHA-256 Verified Credentials' },
+                  { icon: <Users className="w-3.5 h-3.5 text-cyan-400" />, label: '48 Selected Batch 01 Scholars' },
+                  { icon: <Zap className="w-3.5 h-3.5 text-amber-400" />, label: '6 Sprint Roadmap' },
+                  { icon: <Award className="w-3.5 h-3.5 text-purple-400" />, label: 'Direct Founder Mentorship' },
+                ].map((chip, i) => (
                   <div
                     key={i}
-                    className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm text-xs font-semibold text-white/90 hover:bg-white/15 transition-all"
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.03] border border-white/10 text-xs font-medium text-slate-300 hover:border-white/20 transition-all"
                   >
-                    <span className={badge.color}>{badge.icon}</span>
-                    <span>{badge.label}</span>
+                    {chip.icon}
+                    <span>{chip.label}</span>
                   </div>
                 ))}
               </div>
 
               {/* Available Tracks Card (Real Data) */}
-              <div className="rounded-3xl bg-white/[0.07] border border-white/15 p-4 sm:p-5 shadow-2xl backdrop-blur-xl space-y-3.5">
-                {/* Header */}
-                <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <div className="rounded-3xl bg-[#090D18]/90 border border-white/10 p-5 shadow-2xl backdrop-blur-2xl space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-white/10">
                   <div className="flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-purple-300" />
-                    <span className="text-xs font-black uppercase tracking-wider text-purple-200">Available Tracks (Batch 01)</span>
+                    <Layers className="w-4 h-4 text-cyan-400" />
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-200">
+                      Active Department Tracks (Batch 01)
+                    </span>
                   </div>
-                  <span className="text-[11px] font-mono font-bold text-white/80 bg-white/10 px-2.5 py-0.5 rounded-full border border-white/10">
+                  <span className="text-[11px] font-mono font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-2.5 py-0.5 rounded-full">
                     {INTERN_ROLES.reduce((s, r) => s + r.count, 0)} Interns Total
                   </span>
                 </div>
 
                 {/* 4 Tracks Grid */}
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {INTERN_ROLES.map(role => (
                     <div 
                       key={role.id}
-                      className="p-3 rounded-2xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/10 hover:border-white/20 transition-all text-left flex flex-col justify-between space-y-1.5"
+                      className="p-3.5 rounded-2xl bg-white/[0.02] hover:bg-white/[0.05] border border-white/5 hover:border-cyan-500/30 transition-all text-left flex flex-col justify-between space-y-2 group"
                     >
                       <div className="flex items-center justify-between">
                         <span className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${role.bgBadge}`}>
@@ -1385,77 +1519,74 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
                         </span>
                         <span className="w-2 h-2 rounded-full" style={{ backgroundColor: role.accent }} />
                       </div>
-                      <h3 className="text-xs font-bold text-white leading-tight">
-                        {role.shortTitle}
+                      <h3 className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors">
+                        {role.title}
                       </h3>
-                      <div className="text-[10px] text-white/60 pt-1 border-t border-white/5 flex items-center justify-between">
-                        <span>Lead:</span>
-                        <span className="font-bold text-purple-200">{role.leadName.split('&')[0]}</span>
+                      <div className="text-[10px] text-slate-400 pt-1.5 border-t border-white/5 flex items-center justify-between font-mono">
+                        <span>Lead Mentor:</span>
+                        <span className="text-slate-200 font-bold">{role.leadName.split('&')[0]}</span>
                       </div>
                     </div>
                   ))}
                 </div>
 
-                {/* Footer Strip */}
-                <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs text-white/70">
+                {/* Quick 1-Click Demo Fillers for Frictionless Access */}
+                <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-[11px] text-slate-400 font-mono">Quick Access Fill:</span>
                   <div className="flex items-center gap-2">
-                    <div className="flex -space-x-2">
-                      {['from-emerald-400 to-teal-500', 'from-cyan-400 to-blue-500', 'from-violet-400 to-purple-500', 'from-pink-400 to-rose-500'].map((grad, i) => (
-                        <div key={i} className={`w-6 h-6 rounded-full bg-gradient-to-br ${grad} border border-[#1a0a3e] flex items-center justify-center text-[9px] font-bold text-white`}>
-                          <User className="w-3 h-3" />
-                        </div>
-                      ))}
-                    </div>
-                    <span className="text-[11px] font-semibold text-white/80">Batch 01 Cohort</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoginId('LMX-B01-4783');
+                        setLoginPasscode('LMX@BATCH01');
+                        setLoginError('');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 text-[11px] font-mono font-bold transition-all cursor-pointer"
+                    >
+                      Fill Scholar (QA Intern)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoginId('249xa33106@gprec.ac.in');
+                        setLoginPasscode('FOUNDER2026');
+                        setLoginError('');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-300 text-[11px] font-mono font-bold transition-all cursor-pointer"
+                    >
+                      Fill Founder (Shaik Sowban)
+                    </button>
                   </div>
-                  <span className="text-[11px] text-emerald-300 font-bold flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    All 4 Tracks Active
-                  </span>
                 </div>
               </div>
-
-              {/* Dream Big Tagline */}
-              <p className="text-2xl sm:text-3xl font-black italic bg-gradient-to-r from-yellow-300 via-orange-300 to-pink-400 bg-clip-text text-transparent drop-shadow-lg">
-                Dream Big... Intern Bigger!
-              </p>
             </div>
 
-            {/* ══════ RIGHT COLUMN: Login Card ══════ */}
-            <div className="flex flex-col items-center lg:items-end">
-              <div className="w-full max-w-md space-y-6">
-
-                {/* Shield Icon Header */}
-                <div className="flex justify-center">
-                  <div className="relative">
-                    <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-indigo-500/30 to-purple-600/30 border border-white/20 backdrop-blur-xl flex items-center justify-center shadow-2xl shadow-purple-500/20">
-                      <Lock className="w-9 h-9 text-purple-300 drop-shadow-lg" />
-                    </div>
-                    <div className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-gradient-to-br from-green-400 to-emerald-500 flex items-center justify-center shadow-lg">
-                      <ShieldCheck className="w-3.5 h-3.5 text-white" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Login Form Card */}
-                <div className="p-6 sm:p-8 rounded-3xl bg-white/[0.07] border border-white/15 shadow-2xl shadow-purple-900/30 backdrop-blur-2xl space-y-6">
+            {/* ══════ RIGHT COLUMN: Modern Glassmorphic Login Card (5 cols) ══════ */}
+            <div className="lg:col-span-5 flex justify-center lg:justify-end">
+              <div className="w-full max-w-md">
+                <div className="p-7 sm:p-8 rounded-3xl bg-[#0A0E1A]/95 border border-white/15 shadow-[0_24px_80px_rgba(0,0,0,0.8)] backdrop-blur-2xl space-y-6">
                   
                   {/* Card Header */}
                   <div className="text-center space-y-2">
-                    <span className="inline-block text-[11px] font-black uppercase tracking-widest text-purple-300 bg-purple-500/20 px-3 py-1 rounded-full border border-purple-500/30">
-                      Batch 01
-                    </span>
+                    <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600 flex items-center justify-center text-slate-950 font-black shadow-lg shadow-cyan-500/25">
+                      <Lock className="w-7 h-7 text-slate-950" />
+                    </div>
+                    <div className="pt-2">
+                      <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-widest text-cyan-400 bg-cyan-500/10 px-3 py-0.5 rounded-full border border-cyan-500/30">
+                        Authenticated Workspace
+                      </span>
+                    </div>
                     <h2 className="text-xl sm:text-2xl font-black text-white">
-                      Batch 01 Intern Sign In
+                      Intern Portal Sign In
                     </h2>
-                    <p className="text-xs text-white/60 leading-relaxed">
-                      Enter your unique Intern ID (e.g. <span className="text-purple-300 font-mono font-bold">LMX-B01-4783</span>) or registered email and confidential passcode.
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Enter your unique Intern ID or registered college email along with your confidential passcode.
                     </p>
                   </div>
 
                   {/* Error Message */}
                   {loginError && (
-                    <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2 animate-pulse">
+                    <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2 animate-fade-in">
                       <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
                       <span>{loginError}</span>
                     </div>
@@ -1463,7 +1594,7 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
 
                   {/* Passcode Sent Success Message */}
                   {passcodeSuccess && (
-                    <div className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-xs text-emerald-200 flex items-center gap-2">
+                    <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2 animate-fade-in">
                       <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
                       <span>{passcodeSuccess}</span>
                     </div>
@@ -1472,61 +1603,71 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
                   {/* Login Form */}
                   <form onSubmit={handleLoginSubmit} className="space-y-4">
                     
-                    {/* Intern ID Input */}
-                    <div className="relative">
-                      <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40">
-                        <User className="w-4 h-4" />
+                    {/* Intern ID / Email Input */}
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-mono uppercase tracking-wider text-slate-400 block font-bold">
+                        Intern ID / Email
+                      </label>
+                      <div className="relative">
+                        <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                          <User className="w-4 h-4" />
+                        </div>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. LMX-B01-4783 or 249xa33106@gprec.ac.in"
+                          value={loginId}
+                          onChange={e => setLoginId(e.target.value)}
+                          className="w-full bg-black/50 border border-white/10 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 outline-none transition-all font-mono"
+                        />
                       </div>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Intern ID or Registered Email"
-                        value={loginId}
-                        onChange={e => setLoginId(e.target.value)}
-                        className="w-full bg-white/[0.06] border border-white/15 focus:border-purple-400 focus:ring-2 focus:ring-purple-400/20 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-white/40 outline-none transition-all"
-                      />
                     </div>
 
                     {/* Passcode Input */}
-                    <div className="relative">
-                      <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40">
-                        <Lock className="w-4 h-4" />
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-mono uppercase tracking-wider text-slate-400 block font-bold">
+                        Confidential Passcode
+                      </label>
+                      <div className="relative">
+                        <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                          <Lock className="w-4 h-4" />
+                        </div>
+                        <input
+                          type={showPasscode ? 'text' : 'password'}
+                          required
+                          placeholder="Passcode / PIN"
+                          value={loginPasscode}
+                          onChange={e => setLoginPasscode(e.target.value)}
+                          className="w-full bg-black/50 border border-white/10 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 rounded-xl pl-10 pr-10 py-2.5 text-xs text-white placeholder-slate-500 outline-none transition-all font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPasscode(prev => !prev)}
+                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
                       </div>
-                      <input
-                        type={showPasscode ? 'text' : 'password'}
-                        required
-                        placeholder="Access Passcode / PIN"
-                        value={loginPasscode}
-                        onChange={e => setLoginPasscode(e.target.value)}
-                        className="w-full bg-white/[0.06] border border-white/15 focus:border-purple-400 focus:ring-2 focus:ring-purple-400/20 rounded-xl pl-10 pr-10 py-3 text-sm text-white placeholder-white/40 outline-none transition-all"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPasscode(prev => !prev)}
-                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/70 transition-colors cursor-pointer"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
                     </div>
 
                     {/* Forgot Passcode / Send to Email Action */}
-                    <div className="flex justify-between items-center text-xs pt-0.5">
-                      <span className="text-white/50 text-[11px]">Need your passcode?</span>
+                    <div className="flex justify-between items-center text-xs pt-1">
+                      <span className="text-slate-400 text-[11px]">Need passcode help?</span>
                       <button
                         type="button"
                         disabled={sendingPasscode}
                         onClick={handleSendPasscodeToEmail}
-                        className="text-purple-300 hover:text-purple-200 font-semibold text-[11px] underline underline-offset-2 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                        className="text-cyan-400 hover:text-cyan-300 font-bold text-[11px] transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1"
                       >
                         {sendingPasscode ? (
                           <>
-                            <RefreshCw className="w-3 h-3 animate-spin text-purple-300" />
-                            <span>Sending to Email...</span>
+                            <RefreshCw className="w-3 h-3 animate-spin text-cyan-400" />
+                            <span>Dispatching...</span>
                           </>
                         ) : (
                           <>
-                            <Mail className="w-3 h-3 text-purple-300" />
-                            <span>Send Passcode to my Email</span>
+                            <Mail className="w-3 h-3 text-cyan-400" />
+                            <span>Email Passcode</span>
                           </>
                         )}
                       </button>
@@ -1535,58 +1676,28 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
                     {/* Launch Button */}
                     <button
                       type="submit"
-                      className="w-full py-3.5 rounded-xl bg-gradient-to-r from-purple-600 via-violet-500 to-indigo-500 hover:from-purple-500 hover:via-violet-400 hover:to-indigo-400 text-white font-extrabold text-sm shadow-xl shadow-purple-500/30 transition-all cursor-pointer flex items-center justify-center gap-2 hover:shadow-purple-500/40 active:scale-[0.98]"
+                      className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-500 hover:from-cyan-300 hover:via-blue-400 hover:to-indigo-400 text-slate-950 font-black text-xs shadow-lg shadow-cyan-500/25 transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-[0.98]"
                     >
                       <span>Launch Intern Workspace</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
-
-                    <p className="text-[10px] text-center text-white/50">
-                      🔒 Passcode is dispatched directly to your registered email upon login.
-                    </p>
                   </form>
 
-                  {/* OR Divider */}
-                  <div className="flex items-center gap-3">
-                    <div className="flex-1 h-px bg-white/10" />
-                    <span className="text-xs text-white/40 font-semibold">OR</span>
-                    <div className="flex-1 h-px bg-white/10" />
+                  {/* Help Link */}
+                  <div className="pt-2 border-t border-white/10 text-center">
+                    <button
+                      type="button"
+                      className="text-slate-400 hover:text-slate-200 text-[11px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                      onClick={() => window.open('mailto:founder@lumixora.in?subject=Intern%20Portal%20Access%20Help', '_blank')}
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>Contact Placement Lead for Credentials</span>
+                    </button>
                   </div>
-
-                  {/* Support Link */}
-                  <button
-                    type="button"
-                    className="w-full py-3 rounded-xl bg-white/[0.05] border border-white/10 hover:bg-white/10 text-white/70 hover:text-white font-semibold text-xs transition-all cursor-pointer flex items-center justify-center gap-2"
-                    onClick={() => window.open('mailto:founder@lumixora.com?subject=Intern%20Login%20Help', '_blank')}
-                  >
-                    <MessageSquare className="w-4 h-4" />
-                    <span>Need Help? Get Support</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
 
-        {/* ── Bottom Stats Bar (Real Data) ── */}
-        <div className="w-full bg-[#0d0520]/80 border-t border-white/10 backdrop-blur-xl">
-          <div className="max-w-7xl mx-auto px-4 sm:px-8 py-4 flex flex-wrap items-center justify-center sm:justify-start gap-8 sm:gap-16">
-            {[
-              { icon: <Users className="w-5 h-5 text-purple-400" />, value: `${INTERN_ROLES.reduce((s, r) => s + r.count, 0)}`, label: 'Selected Interns' },
-              { icon: <Layers className="w-5 h-5 text-blue-400" />, value: `${INTERN_ROLES.length}`, label: 'Active Tracks' },
-              { icon: <Award className="w-5 h-5 text-yellow-400" />, value: 'Batch 01', label: 'Current Cohort' },
-            ].map((stat, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center">
-                  {stat.icon}
-                </div>
-                <div>
-                  <p className="text-lg font-black text-white">{stat.value}</p>
-                  <p className="text-[11px] text-white/50 font-medium">{stat.label}</p>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
 
@@ -1595,204 +1706,411 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // 2. SIGNED-IN INTERN WORKSPACE (Linear/Vercel Minimalist Grade)
+  // 2. SIGNED-IN INTERN WORKSPACE (Linear / Apple Dark-Mode Startup OS)
   // ─────────────────────────────────────────────────────────────────────────────
-  return (
-    <div className="min-h-screen bg-[#06080e] text-slate-100 p-3 sm:p-6 space-y-5 max-w-[1720px] mx-auto font-sans">
-      
-      {/* ── STICKY COMMAND HEADER ── */}
-      <header className="sticky top-0 z-30 w-full bg-[#090c15]/95 backdrop-blur-2xl border border-white/10 rounded-2xl p-3 sm:p-4 shadow-2xl flex flex-wrap items-center justify-between gap-3">
-        
-        {/* Left: Branding & Active Intern Profile Badge */}
-        <div className="flex items-center gap-3">
-          <div className="hidden md:flex items-center gap-2.5 pr-3 border-r border-white/10">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-purple-600 flex items-center justify-center font-black text-white text-xs shadow-lg shadow-cyan-500/20">
-              LX
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-black tracking-wider text-white">LUMIXORA NEXUS</span>
-                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
-                  STARTUP OS
-                </span>
-              </div>
-              <p className="text-[9px] text-slate-400 font-medium">A Product of Vyomra • Where talent becomes impact</p>
-            </div>
-          </div>
+  const portalTheme = {
+    bg: isLightMode ? '#F4F7F6' : '#071C20',
+    surface: isLightMode ? '#E8EFEB' : '#102B30',
+    card: isLightMode ? '#FFFFFF' : '#15363A',
+    cardInner: isLightMode ? '#F6FAF8' : '#0D2529',
+    accentTeal: isLightMode ? '#0E847B' : '#18B8AC',
+    accentChampagne: isLightMode ? '#C99450' : '#F5D6A8',
+    textPrimary: isLightMode ? '#0D2529' : '#F8F6F0',
+    textSecondary: isLightMode ? '#4D6D70' : '#A1B8B9',
+    border: isLightMode ? '#D0DFDE' : '#29494C',
+  };
 
-          <div className={`w-10 h-10 rounded-xl bg-gradient-to-tr ${activeRole.gradient} flex items-center justify-center text-white font-black text-sm shadow-lg shadow-cyan-400/20`}>
-            {session.name.substring(0, 2).toUpperCase()}
+  return (
+    <div
+      className="min-h-screen p-3 sm:p-6 space-y-6 max-w-[1720px] mx-auto font-sans relative transition-colors duration-300 selection:bg-[#18B8AC] selection:text-black"
+      style={{
+        backgroundColor: portalTheme.bg,
+        color: portalTheme.textPrimary
+      }}
+    >
+      {/* ── Subtle Background Natural Ambient Lights ── */}
+      <div
+        className="fixed top-0 left-1/4 w-[600px] h-[350px] rounded-full blur-[160px] pointer-events-none -z-10 opacity-30"
+        style={{ backgroundColor: portalTheme.accentTeal }}
+      />
+      <div
+        className="fixed bottom-10 right-1/4 w-[600px] h-[350px] rounded-full blur-[160px] pointer-events-none -z-10 opacity-20"
+        style={{ backgroundColor: portalTheme.accentChampagne }}
+      />
+
+      {/* ── 1. PREMIUM HORIZONTAL NAVIGATION BAR (Matching Reference Design Exactly) ── */}
+      <header
+        className="sticky top-0 z-40 w-full backdrop-blur-2xl rounded-2xl px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between gap-4 transition-all"
+        style={{
+          backgroundColor: isLightMode ? 'rgba(232, 239, 235, 0.92)' : 'rgba(16, 43, 48, 0.92)',
+          border: `1px solid ${portalTheme.border}`,
+          boxShadow: '0 12px 30px -10px rgba(0,0,0,0.5)'
+        }}
+      >
+        {/* Left: Branding */}
+        <div className="flex items-center gap-3 shrink-0">
+          <div
+            className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-base shadow-md cursor-pointer transition-transform hover:scale-105"
+            onClick={() => setInternActiveTab('mission_control')}
+            style={{
+              backgroundColor: isLightMode ? 'rgba(14,132,123,0.15)' : 'rgba(24,184,172,0.18)',
+              color: portalTheme.accentTeal,
+              border: `1px solid ${portalTheme.accentTeal}`
+            }}
+          >
+            Δ
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm font-black text-white">{session.name}</h2>
-              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${activeRole.bgBadge}`}>
-                {session.id}
-              </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/10 text-gray-300">
-                {activeRole.shortTitle} ({activeRole.count})
-              </span>
-            </div>
-            <p className="text-[11px] text-gray-400 mt-0.5">
-              {session.college} • Mentored by <span className="text-cyan-400 font-bold">{activeRole.leadName}</span>
-            </p>
+          <div className="flex items-baseline gap-2">
+            <span
+              className="text-base sm:text-lg font-black tracking-tight cursor-pointer"
+              onClick={() => setInternActiveTab('mission_control')}
+              style={{ color: portalTheme.textPrimary }}
+            >
+              Lumixora Nexus™
+            </span>
+            <span
+              className="text-xs font-mono hidden md:inline"
+              style={{ color: portalTheme.textSecondary }}
+            >
+              | Intern Innovation Workspace
+            </span>
           </div>
         </div>
 
-        {/* Right: Quick Role Switcher + Standup Call + Sign Out */}
-        <div className="flex items-center gap-2 flex-wrap">
-          
-          {/* Quick Track Switcher Pills */}
-          <div className="hidden xl:flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/10 text-xs">
-            {INTERN_ROLES.map(r => (
-              <button
-                key={r.id}
-                onClick={() => setViewingRoleId(r.id)}
-                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer ${
-                  r.id === activeRole.id
-                    ? `${r.bgBadge} shadow-sm`
-                    : 'text-gray-400 hover:text-white hover:bg-white/5'
-                }`}
-                title={`View ${r.title} curriculum`}
+        {/* Center: Premium Nav Items */}
+        <nav className="hidden lg:flex items-center gap-1.5 bg-black/20 p-1 rounded-full border border-white/5">
+          {/* Workspace Pill */}
+          <button
+            onClick={() => setInternActiveTab('mission_control')}
+            className="px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+            style={{
+              backgroundColor: activeTab === 'mission_control' ? portalTheme.card : 'transparent',
+              color: activeTab === 'mission_control' ? portalTheme.accentChampagne : portalTheme.textSecondary,
+              border: activeTab === 'mission_control' ? `1px solid ${portalTheme.accentTeal}` : '1px solid transparent'
+            }}
+          >
+            <Compass className="w-3.5 h-3.5" />
+            <span>Workspace</span>
+          </button>
+
+          {/* Departments Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => setIsDeptNavOpen(!isDeptNavOpen)}
+              className="px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
+              style={{
+                backgroundColor: activeTab === 'department_workspace' ? portalTheme.card : 'transparent',
+                color: activeTab === 'department_workspace' ? portalTheme.accentTeal : portalTheme.textSecondary
+              }}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Departments</span>
+              <ChevronDown className="w-3 h-3 text-slate-400" />
+            </button>
+
+            {isDeptNavOpen && (
+              <div
+                className="absolute top-full left-0 mt-2 w-56 rounded-xl border p-2 z-50 shadow-2xl backdrop-blur-2xl space-y-1"
+                style={{
+                  backgroundColor: isLightMode ? '#FFFFFF' : '#102B30',
+                  borderColor: portalTheme.border
+                }}
               >
-                {r.shortTitle} ({r.count})
-              </button>
-            ))}
+                {INTERN_ROLES.map(r => (
+                  <button
+                    key={r.id}
+                    onClick={() => {
+                      setViewingRoleId(r.id);
+                      setInternActiveTab('department_workspace');
+                      setIsDeptNavOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-between ${
+                      r.id === activeRole.id ? 'bg-white/10' : 'hover:bg-white/5'
+                    }`}
+                    style={{ color: r.id === activeRole.id ? portalTheme.accentTeal : portalTheme.textPrimary }}
+                  >
+                    <span>{r.title}</span>
+                    <span className="text-[10px] font-mono text-slate-400">({r.count})</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Evaluator Review Drawer Trigger */}
+          {/* Sprints */}
           <button
-            onClick={() => {
-              setSelectedEvalIntern(session);
-              setSelectedEvalDeliverable(roleAllottedTasks[0] || null);
-              setEvaluatorDrawerOpen(true);
+            onClick={() => setInternActiveTab('weekly_missions')}
+            className="px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+            style={{
+              backgroundColor: (activeTab === 'weekly_missions' || activeTab === 'roadmap') ? portalTheme.card : 'transparent',
+              color: (activeTab === 'weekly_missions' || activeTab === 'roadmap') ? portalTheme.accentTeal : portalTheme.textSecondary
             }}
-            className="px-3 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-purple-300 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
-            title="Open Evaluator Review Drawer to grade submissions and issue official sign-offs"
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
-            <span>Evaluator Desk</span>
+            <Zap className="w-3.5 h-3.5 text-amber-400" />
+            <span>Sprints</span>
           </button>
 
-          {/* 1-Click Standup Meet Link */}
-          <a
-            href="https://meet.google.com/new"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition-all"
-            title="Join Live Cohort Standup Room"
-          >
-            <Video className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-            <span className="hidden sm:inline">Lead Standup</span>
-          </a>
-
-          {/* Logout / Switch User */}
+          {/* Submissions */}
           <button
-            onClick={handleLogout}
-            className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 text-gray-300 hover:text-white border border-white/10 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
-            title="Log out and switch intern"
+            onClick={() => setInternActiveTab('submission_studio')}
+            className="px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+            style={{
+              backgroundColor: activeTab === 'submission_studio' ? portalTheme.card : 'transparent',
+              color: activeTab === 'submission_studio' ? portalTheme.accentTeal : portalTheme.textSecondary
+            }}
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Switch</span>
+            <Send className="w-3.5 h-3.5" />
+            <span>Submissions</span>
           </button>
 
-          {onBackHome && (
+          {/* Analytics */}
+          <button
+            onClick={() => setInternActiveTab('performance')}
+            className="px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+            style={{
+              backgroundColor: activeTab === 'performance' ? portalTheme.card : 'transparent',
+              color: activeTab === 'performance' ? portalTheme.accentTeal : portalTheme.textSecondary
+            }}
+          >
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>Analytics</span>
+          </button>
+        </nav>
+
+        {/* Right Controls: Search, Notifications, Theme, Profile */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          {/* Global Search Button */}
+          <button
+            onClick={() => setIsSearchOpen(true)}
+            className="w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer hover:bg-white/10"
+            style={{ color: portalTheme.textSecondary }}
+            title="Global Search"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+
+          {/* Notifications Bell */}
+          <div className="relative">
             <button
-              onClick={onBackHome}
-              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 text-gray-300 hover:text-white border border-white/10 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
-              title="Return to Lumixora Home"
+              onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+              className="w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer hover:bg-white/10 relative"
+              style={{ color: portalTheme.textSecondary }}
+              title="Notifications"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Home</span>
+              <Bell className="w-4 h-4" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#18B8AC] animate-ping" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#18B8AC]" />
             </button>
-          )}
+
+            {isNotificationsOpen && (
+              <div
+                className="absolute right-0 top-full mt-2 w-80 rounded-2xl border p-4 z-50 shadow-2xl backdrop-blur-2xl space-y-3"
+                style={{
+                  backgroundColor: isLightMode ? '#FFFFFF' : '#102B30',
+                  borderColor: portalTheme.border
+                }}
+              >
+                <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: portalTheme.border }}>
+                  <span className="text-xs font-bold" style={{ color: portalTheme.textPrimary }}>Notifications</span>
+                  <span className="text-[10px] font-mono text-[#18B8AC] font-bold">3 New</span>
+                </div>
+                <div className="space-y-2 text-xs">
+                  <div className="p-2.5 rounded-xl bg-white/5 space-y-0.5">
+                    <p className="font-bold text-white">Sprint 01 Live (Dec 1 – Dec 7)</p>
+                    <p className="text-[11px] text-slate-400">Complete 2 of your 3 department tasks for credit.</p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white/5 space-y-0.5">
+                    <p className="font-bold text-white">Orientation Scheduled</p>
+                    <p className="text-[11px] text-slate-400">Founder Shaik Sowban keynote scheduled on Google Meet.</p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white/5 space-y-0.5">
+                    <p className="font-bold text-white">Evaluator Review Vault Active</p>
+                    <p className="text-[11px] text-slate-400">Rubric assessments in progress for Batch 01.</p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Light / Dark Mode Toggle Pill */}
+          <button
+            onClick={toggleTheme}
+            className="h-8 px-2.5 rounded-full border flex items-center gap-1.5 transition-all cursor-pointer hover:bg-white/10"
+            style={{
+              backgroundColor: isLightMode ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)',
+              borderColor: portalTheme.border,
+              color: portalTheme.accentChampagne
+            }}
+            title={isLightMode ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+          >
+            {isLightMode ? (
+              <>
+                <span className="text-xs">☀️</span>
+                <span className="text-[10px] font-mono font-bold text-slate-700">Light</span>
+              </>
+            ) : (
+              <>
+                <span className="text-xs">🌙</span>
+                <span className="text-[10px] font-mono font-bold text-slate-300">Dark</span>
+              </>
+            )}
+          </button>
+
+          {/* Authenticated Profile Avatar & Popover */}
+          <div className="relative">
+            <button
+              onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
+              className="w-9 h-9 rounded-full border-2 overflow-hidden flex items-center justify-center font-black text-xs transition-transform hover:scale-105 cursor-pointer shadow-md"
+              style={{
+                borderColor: portalTheme.accentChampagne,
+                backgroundColor: portalTheme.accentChampagne,
+                color: '#071C20'
+              }}
+              title={`${session.name} (${session.id})`}
+            >
+              {session?.name ? session.name.substring(0, 2).toUpperCase() : 'LX'}
+            </button>
+
+            {isProfileMenuOpen && (
+              <div
+                className="absolute right-0 top-full mt-2 w-72 rounded-2xl border p-4 z-50 shadow-2xl backdrop-blur-2xl space-y-3"
+                style={{
+                  backgroundColor: isLightMode ? '#FFFFFF' : '#102B30',
+                  borderColor: portalTheme.border
+                }}
+              >
+                <div className="flex items-center gap-3 border-b pb-3" style={{ borderColor: portalTheme.border }}>
+                  <div
+                    className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0"
+                    style={{ backgroundColor: portalTheme.accentChampagne, color: '#071C20' }}
+                  >
+                    {session?.name ? session.name.substring(0, 2).toUpperCase() : 'LX'}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold truncate" style={{ color: portalTheme.textPrimary }}>
+                      {session.name}
+                    </p>
+                    <p className="text-[10px] font-mono truncate" style={{ color: portalTheme.textSecondary }}>
+                      {session.email}
+                    </p>
+                    <span className="inline-block mt-0.5 text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-cyan-500/20 text-[#18B8AC]">
+                      {activeRole.shortTitle} • {session.id}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1 text-xs">
+                  {isFounder && (
+                    <button
+                      onClick={() => {
+                        setSelectedEvalIntern(session);
+                        setSelectedEvalDeliverable(roleAllottedTasks[0] || null);
+                        setEvaluatorDrawerOpen(true);
+                        setIsProfileMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-lg font-bold flex items-center gap-2 hover:bg-white/5 cursor-pointer text-purple-400"
+                    >
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>Evaluator Review Desk</span>
+                    </button>
+                  )}
+
+                  <a
+                    href="https://meet.google.com/new"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full text-left px-3 py-2 rounded-lg font-bold flex items-center gap-2 hover:bg-white/5 cursor-pointer text-emerald-400"
+                  >
+                    <Video className="w-4 h-4" />
+                    <span>Lead Standup Room</span>
+                  </a>
+
+                  <button
+                    onClick={() => {
+                      setInternActiveTab('certificate');
+                      setIsProfileMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-lg font-bold flex items-center gap-2 hover:bg-white/5 cursor-pointer"
+                    style={{ color: portalTheme.textPrimary }}
+                  >
+                    <Award className="w-4 h-4 text-amber-400" />
+                    <span>My Verified Certificate</span>
+                  </button>
+
+                  <button
+                    onClick={handleLogout}
+                    className="w-full text-left px-3 py-2 rounded-lg font-bold flex items-center gap-2 hover:bg-red-500/10 text-red-400 cursor-pointer pt-2 border-t"
+                    style={{ borderColor: portalTheme.border }}
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>Sign Out / Switch Scholar</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* ── COHORT TELEMETRY RIBBON ── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="p-4 rounded-2xl bg-[#0b0e19] border border-white/10 flex items-center justify-between">
-          <div>
-            <span className="text-[11px] text-gray-400 font-bold block">Active Cohort Size</span>
-            <span className="text-xl font-black text-white">48 Interns</span>
-          </div>
-          <div className="w-9 h-9 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center font-bold">
-            <Users className="w-4 h-4" />
+      {/* ── GLOBAL SEARCH MODAL ── */}
+      {isSearchOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-start justify-center pt-20 p-4">
+          <div
+            className="w-full max-w-xl rounded-2xl border p-4 shadow-2xl space-y-4"
+            style={{
+              backgroundColor: isLightMode ? '#FFFFFF' : '#102B30',
+              borderColor: portalTheme.border
+            }}
+          >
+            <div className="flex items-center gap-3 border-b pb-3" style={{ borderColor: portalTheme.border }}>
+              <Search className="w-5 h-5 text-[#18B8AC]" />
+              <input
+                type="text"
+                autoFocus
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Search missions, department tools, rubrics, or peers..."
+                className="w-full bg-transparent text-sm outline-none font-sans"
+                style={{ color: portalTheme.textPrimary }}
+              />
+              <button
+                onClick={() => setIsSearchOpen(false)}
+                className="p-1 rounded-lg hover:bg-white/10 text-slate-400"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                Quick Navigation
+              </span>
+              {[
+                { title: 'Week 01 Sprints & Deliverables', tab: 'weekly_missions' },
+                { title: 'Department Suite & Rubrics', tab: 'department_workspace' },
+                { title: 'Submission Studio (GitHub / Drive / PDF)', tab: 'submission_studio' },
+                { title: 'Orientation Meetings & Cohort Poll', tab: 'meetings' },
+                { title: 'Proof of Skill Certificates & LOR', tab: 'certificate' }
+              ].map((item, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => {
+                    setInternActiveTab(item.tab);
+                    setIsSearchOpen(false);
+                  }}
+                  className="w-full text-left p-2.5 rounded-xl border flex items-center justify-between hover:bg-white/5 cursor-pointer"
+                  style={{ borderColor: portalTheme.border, color: portalTheme.textPrimary }}
+                >
+                  <span>{item.title}</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                </button>
+              ))}
+            </div>
           </div>
         </div>
+      )}
 
-        <div className="p-4 rounded-2xl bg-[#0b0e19] border border-white/10 flex items-center justify-between">
-          <div>
-            <span className="text-[11px] text-gray-400 font-bold block">{activeRole.shortTitle} Track</span>
-            <span className="text-xl font-black text-cyan-400">{activeRole.count} Active</span>
-          </div>
-          <div className="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center font-bold">
-            <Briefcase className="w-4 h-4" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[#0b0e19] border border-white/10 flex items-center justify-between">
-          <div className="min-w-0 pr-2">
-            <span className="text-[11px] text-gray-400 font-bold block">Current Sprint</span>
-            <span className={`text-base sm:text-lg font-black whitespace-nowrap block truncate ${roleAllottedTasks.length > 0 ? 'text-emerald-400' : 'text-gray-400'}`}>
-              {roleAllottedTasks.length > 0 ? (roleAllottedTasks[roleAllottedTasks.length - 1]?.week || 'Week 1') : 'No Tasks Yet'}
-            </span>
-          </div>
-          <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold shrink-0">
-            <Calendar className="w-4 h-4" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[#0b0e19] border border-white/10 flex items-center justify-between">
-          <div>
-            <span className="text-[11px] text-gray-400 font-bold block">Sprint Deliverables</span>
-            <span className={`text-xl font-black ${roleAllottedTasks.length > 0 ? 'text-amber-400' : 'text-gray-400'}`}>
-              {roleAllottedTasks.length > 0 ? `${submissions.length} / ${roleAllottedTasks.length} Submitted` : '0 Assigned'}
-            </span>
-          </div>
-          <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center font-bold">
-            <CheckCircle2 className="w-4 h-4" />
-          </div>
-        </div>
-      </div>
-
-      {/* ── NEXUS HORIZONTAL NAVIGATION TRAY (Apple Precision, Zero Sidebar) ── */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar border-b border-white/10 text-xs">
-        {[
-          { id: 'mission_control', label: 'Mission Control', icon: Compass },
-          { id: 'weekly_missions', label: 'Weekly Missions', icon: Layers },
-          { id: 'department_workspace', label: 'Department Suite', icon: Users },
-          { id: 'submission_studio', label: 'Submission Studio', icon: Send },
-          { id: 'meetings', label: 'Meetings & Polls', icon: Calendar },
-          { id: 'performance', label: 'Performance', icon: TrendingUp },
-          { id: 'passport', label: 'Passport & DNA', icon: ShieldCheck },
-          { id: 'innovation', label: 'Innovation Arena', icon: Lightbulb },
-          { id: 'ai_mentor', label: 'AI Mentor', icon: Sparkles },
-          { id: 'resources', label: 'Resource Hub', icon: BookOpen },
-          { id: 'standup', label: 'Daily Standup', icon: Clock },
-          { id: 'cohort', label: 'Batch 01 Cohort', icon: Users },
-          { id: 'certificate', label: 'Certificates & LOR', icon: Award }
-        ].map(tab => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id || (tab.id === 'weekly_missions' && activeTab === 'roadmap') || (tab.id === 'submission_studio' && activeTab === 'submit');
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setInternActiveTab(tab.id)}
-              className={`px-3 py-2 rounded-xl font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
-                isActive
-                  ? 'bg-gradient-to-r from-cyan-500/20 via-blue-500/15 to-purple-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5 border border-transparent'
-              }`}
-            >
-              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-cyan-400' : 'text-slate-400'}`} />
-              <span className="whitespace-nowrap">{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ── 1. MISSION CONTROL VIEW ── */}
+      {/* ── 1. MISSION CONTROL VIEW (Flagship Hero + Bento + 3D Studio) ── */}
       {activeTab === 'mission_control' && (
         <NexusMissionControl
           session={session}
@@ -1800,6 +2118,27 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
           onNavigateTab={setInternActiveTab}
           allottedTasks={roleAllottedTasks}
           submissions={submissions}
+          isFounder={isFounder}
+          onOpenPostTaskModal={() => {
+            setTaskForm({
+              id: '',
+              roleId: activeRole.id,
+              week: 'Week 01',
+              sprint: 'Week 01',
+              title: '',
+              tagline: '',
+              description: '',
+              deliverables: 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
+              submissionRequirements: 'PDF Report, Google Drive spreadsheet, or GitHub repository link.',
+              estimatedHours: '8-10 hours',
+              dueDate: '2026-11-29',
+              skills: 'Technical Analysis, Execution Rigor'
+            });
+            setTaskModalOpen(true);
+          }}
+          isLightMode={isLightMode}
+          setIsLightMode={setIsLightMode}
+          onSelectRole={(role) => setViewingRoleId(role.id)}
         />
       )}
 
@@ -1811,6 +2150,7 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
           onNavigateTab={setInternActiveTab}
           allottedTasks={roleAllottedTasks}
           submissions={submissions}
+          isFounder={isFounder}
           onOpenSubmitModal={(task) => {
             setSelectedDeliverableId(task?.id || '');
             setInternActiveTab('submission_studio');
@@ -2504,14 +2844,18 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-gray-300 block mb-1">Sprint / Week</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Week 1 or Sprint 01"
-                    value={taskForm.week}
+                  <select
+                    value={normalizeWeekLabel(taskForm.week || 'Week 01')}
                     onChange={e => setTaskForm(prev => ({ ...prev, week: e.target.value, sprint: e.target.value }))}
-                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-cyan-400"
-                  />
+                    className="w-full bg-[#121829] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-cyan-400 font-mono"
+                  >
+                    <option value="Week 01">Week 01 (Active)</option>
+                    <option value="Week 02">Week 02</option>
+                    <option value="Week 03">Week 03</option>
+                    <option value="Week 04">Week 04</option>
+                    <option value="Week 05">Week 05</option>
+                    <option value="Week 06">Week 06 (Capstone)</option>
+                  </select>
                 </div>
                 <div>
                   <label className="text-xs font-bold text-gray-300 block mb-1">Due Date</label>
@@ -2533,6 +2877,17 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
                   placeholder="e.g. Master Test Plan & Severity Bug Matrix"
                   value={taskForm.title}
                   onChange={e => setTaskForm(prev => ({ ...prev, title: e.target.value }))}
+                  className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-cyan-400 font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-gray-300 block mb-1">Subtitle / Tagline (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Comprehensive boundary testing across mobile & web viewports."
+                  value={taskForm.tagline || ''}
+                  onChange={e => setTaskForm(prev => ({ ...prev, tagline: e.target.value }))}
                   className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-cyan-400"
                 />
               </div>
@@ -2549,13 +2904,36 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
                 />
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">Estimated Hours</label>
+                  <input
+                    type="text"
+                    placeholder="8-10 hours"
+                    value={taskForm.estimatedHours || '8-10 hours'}
+                    onChange={e => setTaskForm(prev => ({ ...prev, estimatedHours: e.target.value }))}
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-cyan-400 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">Key Skills Focus</label>
+                  <input
+                    type="text"
+                    placeholder="Technical Rigor, E2E Testing"
+                    value={typeof taskForm.skills === 'string' ? taskForm.skills : (Array.isArray(taskForm.skills) ? taskForm.skills.join(', ') : '')}
+                    onChange={e => setTaskForm(prev => ({ ...prev, skills: e.target.value }))}
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-cyan-400"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="text-xs font-bold text-gray-300 block mb-1">Submission Deliverable Requirements</label>
                 <input
                   type="text"
                   placeholder="e.g. Google Drive Link, GitHub Repository, or PDF Report"
-                  value={taskForm.submissionRequirements}
-                  onChange={e => setTaskForm(prev => ({ ...prev, submissionRequirements: e.target.value }))}
+                  value={taskForm.submissionRequirements || taskForm.deliverables || ''}
+                  onChange={e => setTaskForm(prev => ({ ...prev, submissionRequirements: e.target.value, deliverables: e.target.value }))}
                   className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-cyan-400"
                 />
               </div>
