@@ -48,7 +48,16 @@ export default function NexusMeetingsAndPolls({
   const [pollSlots, setPollSlots] = useState(() => {
     try {
       const saved = localStorage.getItem('lumixora_orientation_poll_slots');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          // Zero out any legacy hardcoded dummy votes (14, 22, 12) so only authentic cohort votes count
+          return parsed.map(s => ({
+            ...s,
+            baseVotes: 0
+          }));
+        }
+      }
     } catch (_) {}
     return defaultPollSlots;
   });

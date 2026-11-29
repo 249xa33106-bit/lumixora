@@ -23,7 +23,19 @@ export default function NexusMissionControl({
   const [orientation, setOrientation] = useState(() => {
     try {
       const saved = localStorage.getItem('lumixora_live_orientation_session');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          // Zero out any legacy hardcoded dummy votes (14, 22, 12) so only authentic cohort votes count
+          if (Array.isArray(parsed.pollOptions)) {
+            parsed.pollOptions = parsed.pollOptions.map(opt => ({
+              ...opt,
+              baseVotes: 0
+            }));
+          }
+          return parsed;
+        }
+      }
     } catch (_) {}
     return {
       mode: 'poll', // 'poll' | 'confirmed'
