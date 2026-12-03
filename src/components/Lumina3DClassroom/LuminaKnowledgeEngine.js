@@ -1,26 +1,98 @@
 /**
+ * Normalize common student typos so keyword and intent matching never fail
+ */
+export function normalizeTypoQuery(raw = '') {
+  return String(raw || '')
+    .replace(/\bdefination\b/gi, 'definition')
+    .replace(/\bdefinision\b/gi, 'definition')
+    .replace(/\bexplaination\b/gi, 'explanation')
+    .replace(/\bexplanaton\b/gi, 'explanation')
+    .replace(/\bprogrmming\b/gi, 'programming')
+    .replace(/\bprograming\b/gi, 'programming')
+    .replace(/\bpyhton\b/gi, 'python')
+    .replace(/\bpytohn\b/gi, 'python')
+    .replace(/\bjavscript\b/gi, 'javascript')
+    .replace(/\balgoithm\b/gi, 'algorithm')
+    .replace(/\balgortihm\b/gi, 'algorithm')
+    .replace(/\brecusrion\b/gi, 'recursion')
+    .replace(/\binheritence\b/gi, 'inheritance')
+    .replace(/\bpolymorphisum\b/gi, 'polymorphism')
+    .replace(/\bencapsulaton\b/gi, 'encapsulation')
+    .replace(/\bdatabse\b/gi, 'database')
+    .replace(/\bphototsynthesis\b/gi, 'photosynthesis')
+    .replace(/\bqudratic\b/gi, 'quadratic')
+    .replace(/\bprintgf\b/gi, 'printf')
+    .trim();
+}
+
+/**
+ * Safely evaluate simple Python-like / Math expressions (e.g. sum(range(1,11)), len("abc"), 2**8)
+ */
+function evaluatePythonOrMathExpr(expr) {
+  let normalized = String(expr || '').trim();
+  // Support sum(range(start, end)) or sum(range(n))
+  normalized = normalized.replace(/sum\s*\(\s*range\s*\(\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)\s*\)/gi, (_, a, b, step) => {
+    const start = parseInt(a, 10);
+    const stop = parseInt(b, 10);
+    const st = step ? parseInt(step, 10) : 1;
+    if (st <= 0 || Math.abs(stop - start) > 100000) return 'NaN';
+    let s = 0;
+    for (let i = start; i < stop; i += st) s += i;
+    return String(s);
+  });
+  normalized = normalized.replace(/sum\s*\(\s*range\s*\(\s*(\d+)\s*\)\s*\)/gi, (_, n) => {
+    const num = parseInt(n, 10);
+    if (num > 100000) return 'NaN';
+    return String((num * (num - 1)) / 2);
+  });
+  // Support len("...")
+  normalized = normalized.replace(/len\s*\(\s*['"]([^'"]*)['"]\s*\)/gi, (_, str) => String(str.length));
+  // Support sqrt, abs, pow, min, max
+  normalized = normalized
+    .replace(/\bsqrt\s*\(/gi, 'Math.sqrt(')
+    .replace(/\babs\s*\(/gi, 'Math.abs(')
+    .replace(/\bpow\s*\(/gi, 'Math.pow(')
+    .replace(/\bmin\s*\(/gi, 'Math.min(')
+    .replace(/\bmax\s*\(/gi, 'Math.max(')
+    .replace(/\^/g, '**');
+
+  if (!/^[0-9+\-*/.%()\s*eE,Mathsqrtabspowminmax]+$/.test(normalized)) return null;
+  // Strip allowed Math.* identifiers before strict check
+  const stripped = normalized.replace(/Math\.(sqrt|abs|pow|min|max)/g, '');
+  if (!/^[\d\s+\-*/.(),%eE*]+$/.test(stripped)) return null;
+
+  const result = Function(`'use strict'; return (${normalized});`)();
+  if (typeof result !== 'number' || Number.isNaN(result) || !Number.isFinite(result)) return null;
+  return Number.isInteger(result) ? result : parseFloat(result.toFixed(4));
+}
+
+/**
  * 🧮 Solves arithmetic expressions, print statements, and code evaluations
  * Handles:
  * - "2+4", "15 * 12 + 8", "100 / 4", "2^8"
- * - "printgf(2+4)", "printf(2+4)", "print(2+4)", "console.log(2+4)"
+ * - "printgf(2+4)", "printf(2+4)", "printf(\"%d\", 2+4)", "print(2+4)", "console.log(2+4)"
+ * - Nested calls: "print(sum(range(1,11)))"
+ * - Strings: 'print("Hello")', 'printf("Lumina")'
  */
 export function solveArithmeticOrCodeExpression(rawQuery = '') {
   const query = (rawQuery || '').trim();
 
-  // Pattern 1: Print / Output wrapping functions (e.g. printgf(2+4), printf(2+4), print(2+4), console.log(2+4))
-  const printMatch = query.match(/^(print(?:gf|f)?|console\.log|cout\s*<<|echo)\s*\(?([^()]+)\)?/i);
+  // Pattern 1: Print / Output wrapping functions (supports balanced nested parentheses!)
+  const printMatch = query.match(/^(print(?:gf|f)?|console\.log|cout\s*<<|echo|system\.out\.println)\s*\(([\s\S]+)\)\s*;?$/i);
 
   // Pattern 2: Pure arithmetic expression (e.g. "2+4", "15 * 12", "100 / (2 + 3)")
   const isPureArithmetic = /^[\s\d+\-*/^().,%eE]+$/.test(query) && /[\d]/.test(query) && /[+\-*/^%]/.test(query);
 
   let innerExpr = '';
   let isPrintStatement = false;
-  let printFnName = 'printf';
+  let rawPrintFn = 'printf';
 
   if (printMatch) {
     isPrintStatement = true;
-    printFnName = printMatch[1].trim();
-    innerExpr = printMatch[2].trim().replace(/^['"]|['"]$/g, '');
+    rawPrintFn = printMatch[1].trim();
+    innerExpr = printMatch[2].trim();
+  } else if (/^sum\s*\(\s*range\s*\(/i.test(query)) {
+    innerExpr = query;
   } else if (isPureArithmetic) {
     innerExpr = query;
   } else {
@@ -32,43 +104,91 @@ export function solveArithmeticOrCodeExpression(rawQuery = '') {
 
   if (!innerExpr) return null;
 
-  // Safely evaluate math expression
-  let evalResult;
+  // Extract expression if format string is present (e.g. printf("%d", 2+4))
+  let exprToEval = innerExpr;
+  if (innerExpr.includes(',') && !/^sum\s*\(/i.test(innerExpr)) {
+    const parts = innerExpr.split(',');
+    if (parts.length >= 2 && /^['"].*['"]$/.test(parts[0].trim())) {
+      exprToEval = parts.slice(1).join(',').trim();
+    }
+  }
+
+  // Check if inner expression is a pure string literal e.g. "Hello" or "Lumina"
+  const stringLiteralMatch = exprToEval.match(/^['"](.*)['"]$/);
+  const isTypo = /printgf/i.test(rawPrintFn);
+  const isCPrint = /print(?:gf|f)/i.test(rawPrintFn);
+  const isPython = /^print$/i.test(rawPrintFn) || /^sum\s*\(\s*range/i.test(innerExpr);
+  const isJS = /console\.log/i.test(rawPrintFn);
+  const isJava = /system\.out\.println/i.test(rawPrintFn);
+
+  const normalizedFn = isTypo ? 'printf' : rawPrintFn;
+  const langSubject = isCPrint ? 'C / C++ Runtime'
+    : isPython ? 'Python Execution'
+    : isJS ? 'JavaScript Console'
+    : isJava ? 'Java Runtime'
+    : 'Program Output';
+
+  if (isPrintStatement && stringLiteralMatch) {
+    const textOutput = stringLiteralMatch[1];
+    return {
+      id: 'code_eval_str_' + Date.now(),
+      subject: langSubject,
+      title: `Execution: ${normalizedFn}("${textOutput}")`,
+      primaryFormula: `${normalizedFn}("${textOutput}")  ⟹  Output: ${textOutput}`,
+      steps: [
+        `1. String Constant: Read-only character array "${textOutput}" located in static memory segment.`,
+        `2. Standard Stream: ${normalizedFn}() routes character buffer directly to standard output descriptor (stdout).`,
+        isTypo 
+          ? `3. Typo Resolution: Function '${rawPrintFn}' auto-resolved to C standard library printf().`
+          : `3. Process Exit: Stream write complete, process exits normally with code 0.`
+      ],
+      boxedConclusion: `Program Output: "${textOutput}"`,
+      spokenExplanation: `In ${langSubject}, ${normalizedFn} streams the string literal "${textOutput}" directly to standard output. On the chalkboard, we trace the memory buffer and standard output execution!`,
+      diagramType: 'code_execution',
+      diagramData: {
+        fn: normalizedFn,
+        input: `"${textOutput}"`,
+        output: textOutput,
+        isTypo
+      },
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  // Safely evaluate math or Python range/sum expression
+  let evalResult = null;
   try {
-    const sanitized = innerExpr.replace(/\^/g, '**');
-    if (!/^[\d\s+\-*/.()**%]+$/.test(sanitized)) return null;
-    
-    // Evaluate in strict math sandbox
-    const result = Function(`'use strict'; return (${sanitized});`)();
-    if (typeof result !== 'number' || isNaN(result) || !isFinite(result)) return null;
-    evalResult = Number.isInteger(result) ? result : parseFloat(result.toFixed(4));
+    evalResult = evaluatePythonOrMathExpr(exprToEval);
+    if (evalResult === null) return null;
   } catch {
     return null;
   }
 
   // If it was a print function call like "printgf(2+4)" or "printf(2+4)"
   if (isPrintStatement) {
-    const isTypo = /printgf/i.test(printFnName);
-    const correctedFn = isTypo ? 'printf' : printFnName;
+    const cleanExpr = exprToEval.replace(/^['"]|['"]$/g, '').trim();
 
     return {
       id: 'code_eval_' + Date.now(),
-      subject: 'Computer Science • C / C++ Output',
-      title: `Evaluation: ${correctedFn}(${innerExpr})`,
-      primaryFormula: `${correctedFn}("%d\\n", ${innerExpr})  ⟹  Output: ${evalResult}`,
+      subject: langSubject,
+      title: `Evaluation: ${normalizedFn}(${cleanExpr})`,
+      primaryFormula: isCPrint 
+        ? `printf("%d\\n", ${cleanExpr})  ⟹  Output: ${evalResult}`
+        : `${normalizedFn}(${cleanExpr})  ⟹  Output: ${evalResult}`,
       steps: [
-        `1. Expression Parsing: Inner operand '${innerExpr}' is evaluated by the ALU: ${innerExpr} = ${evalResult}.`,
-        `2. Execution & I/O: Runtime function ${correctedFn}() formats integer ${evalResult} to stdout buffer.`,
+        `1. Expression Parsing: Inner operand '${cleanExpr}' is evaluated by the ALU: ${cleanExpr} = ${evalResult}.`,
+        `2. Execution & I/O: Runtime function ${normalizedFn}() formats integer ${evalResult} to stdout buffer.`,
         isTypo 
-          ? `3. Typo Auto-Resolution: '${printFnName}' is automatically resolved to C standard library printf().`
+          ? `3. Typo Auto-Resolution: '${rawPrintFn}' is automatically resolved to C standard library printf().`
           : `3. Memory & Output: System call write(1, "${evalResult}\\n", ...) completes with Exit Code 0.`
       ],
       boxedConclusion: `Program Standard Output: ${evalResult}`,
-      spokenExplanation: `Let's analyze your code query: ${query}. The inner expression ${innerExpr} is evaluated by the arithmetic logic unit to give ${evalResult}. In C and C++, the standard output function printf formats this integer and writes ${evalResult} directly to standard output!`,
+      spokenExplanation: `Let's analyze your code query: ${query}. The inner expression ${cleanExpr} is evaluated by the arithmetic logic unit to give ${evalResult}. In ${langSubject}, ${normalizedFn} formats this integer and writes ${evalResult} directly to standard output!`,
       diagramType: 'code_execution',
       diagramData: {
-        fn: correctedFn,
-        input: innerExpr,
+        fn: normalizedFn,
+        input: cleanExpr,
         output: evalResult,
         isTypo
       },
@@ -197,7 +317,306 @@ export function solveCodingConceptQuery(rawQuery = '') {
     };
   }
 
+  if (lower.includes('neural net') || lower.includes('deep learning') || lower.includes('backpropagation') || lower.includes('perceptron')) {
+    return {
+      id: 'ai_neural_net_' + Date.now(),
+      subject: 'AI • Deep Learning',
+      title: 'Artificial Neural Network & Forward Propagation',
+      primaryFormula: 'y = σ(W · x + b)   |   L = ½ Σ(y_pred - y_true)²',
+      steps: [
+        '1. Affine Projection: Linear transformation of input vector x by weight matrix W plus bias b.',
+        '2. Non-Linear Activation: σ (ReLU / Sigmoid / GELU) introduces non-linear manifold capacity.',
+        '3. Backpropagation: Chain rule calculates ∇W L to iteratively minimize loss via Gradient Descent.'
+      ],
+      boxedConclusion: 'Gradient Update: W_{t+1} = W_t - η · ∇_W Loss',
+      spokenExplanation: "In deep learning, neural networks compute layered affine transformations followed by non-linear activation functions! During training, backpropagation applies the chain rule of calculus to compute loss gradients, updating weights via gradient descent.",
+      diagramType: 'neural_net',
+      diagramData: {},
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  if (lower.includes('transformer') || lower.includes('attention mechanism') || lower.includes('self attention') || lower.includes('llm')) {
+    return {
+      id: 'ai_transformer_' + Date.now(),
+      subject: 'ML • LLM Architecture',
+      title: 'Scaled Dot-Product Self-Attention',
+      primaryFormula: 'Attention(Q, K, V) = softmax((Q · Kᵀ) / √d_k) · V',
+      steps: [
+        '1. Projections: Input embeddings projected into Query (Q), Key (K), and Value (V) matrices.',
+        '2. Compatibility Scores: Scaled dot-product (Q · Kᵀ) / √d_k computes pairwise token affinities.',
+        '3. Softmax Normalization: Attention weights sum to 1.0, dynamically routing context across tokens.'
+      ],
+      boxedConclusion: 'Contextual Representation: O(N²) Pairwise Token Synthesis',
+      spokenExplanation: "The Transformer's self-attention mechanism computes pairwise compatibility between Query and Key vectors! Dividing by square root of d_k prevents gradient saturation, and softmax routes information dynamically across all tokens in the sequence.",
+      diagramType: 'formula_flow',
+      diagramData: {},
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  if (lower.includes('hash table') || lower.includes('hashmap') || lower.includes('hash map') || lower.includes('hashing')) {
+    return {
+      id: 'cs_hash_table_' + Date.now(),
+      subject: 'Data Structures • Hashing',
+      title: 'Hash Table & Amortized O(1) Lookup',
+      primaryFormula: 'Index = hash(key) mod Capacity',
+      steps: [
+        '1. Hash Function: Maps arbitrary key (string/int) into uniform pseudorandom integer bucket.',
+        '2. Collision Resolution: Handled via Chaining (linked lists) or Open Addressing (probing).',
+        '3. Amortized Complexity: Constant time O(1) insert, delete, and lookup under uniform hashing.'
+      ],
+      boxedConclusion: 'Average Lookup: O(1)   |   Worst Case: O(N) Collisions',
+      spokenExplanation: "A hash table achieves constant time O(1) lookup by passing keys through a deterministic hash function! When two keys collide in the same bucket, separate chaining or open addressing resolves the collision seamlessly.",
+      diagramType: 'hash_table',
+      diagramData: {},
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  // ── CORE PROGRAMMING LANGUAGES & CS FUNDAMENTALS ──
+  const normalizedCS = normalizeTypoQuery(query).toLowerCase();
+
+  if (/\bpython\b/.test(normalizedCS) && !normalizedCS.includes('print(')) {
+    return {
+      id: 'cs_python_def_' + Date.now(),
+      subject: 'Programming • Python',
+      title: 'Python Programming Language',
+      primaryFormula: 'High-Level + Interpreted + Dynamically Typed',
+      steps: [
+        '1. Definition: Created by Guido van Rossum (1991), Python prioritizes clean, readable syntax using indentation instead of braces.',
+        '2. Execution Model: Dynamically typed & interpreted via bytecode on the Python Virtual Machine (PVM) with automatic GC.',
+        '3. Ecosystem: Powers AI/ML (PyTorch, NumPy), Web Backends (FastAPI, Django), Data Science, and Automation scripts.'
+      ],
+      boxedConclusion: 'Python = Rapid Development + Clean Syntax + Rich Libraries',
+      spokenExplanation: "Python is a high-level, interpreted, dynamically typed programming language created by Guido van Rossum in 1991. Instead of curly braces, Python uses clean indentation for code blocks, and its massive ecosystem powers artificial intelligence, web APIs, and scientific computing!",
+      diagramType: 'code_execution',
+      diagramData: {
+        fn: 'python3',
+        input: 'def greet(n): return f"Hi {n}"',
+        output: 'Hi Scholar!',
+        codeLines: [
+          '# Python Clean Syntax',
+          'nums = [1, 2, 3, 4]',
+          'total = sum(x**2 for x in nums)',
+          'print(f"Sum = {total}") # 30'
+        ]
+      },
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  if (/\b(oop|object oriented|object-oriented|inheritance|polymorphism|encapsulation|abstraction)\b/.test(normalizedCS)) {
+    return {
+      id: 'cs_oop_' + Date.now(),
+      subject: 'Software Design • OOP',
+      title: 'Object-Oriented Programming (OOP)',
+      primaryFormula: '4 Pillars: Encapsulation • Inheritance • Polymorphism • Abstraction',
+      steps: [
+        '1. Encapsulation & Abstraction: Bundle data & methods inside classes while hiding internal complexity behind clean interfaces.',
+        '2. Inheritance: Reuse & extend parent class behavior via subclasses (is-a relationship).',
+        '3. Polymorphism: Single interface, multiple forms—method overriding & overloading resolved at runtime/compile-time.'
+      ],
+      boxedConclusion: 'Class = Blueprint   |   Object = Runtime Instance in Heap',
+      spokenExplanation: "Object-Oriented Programming models software around real-world objects bundling state and behavior together! Its four foundational pillars are Encapsulation, Abstraction, Inheritance, and Polymorphism, enabling modular and maintainable codebases.",
+      diagramType: 'concept_map',
+      diagramData: {
+        center: 'OOP Class & Object',
+        nodes: ['Encapsulation', 'Inheritance', 'Polymorphism', 'Abstraction']
+      },
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  if (/\b(java|jvm|jdk|jre)\b/.test(normalizedCS) && !/\bjavascript\b/.test(normalizedCS)) {
+    return {
+      id: 'cs_java_' + Date.now(),
+      subject: 'Programming • Java',
+      title: 'Java & JVM Platform Independence',
+      primaryFormula: 'Source (.java) ⟶ javac ⟶ Bytecode (.class) ⟶ JVM',
+      steps: [
+        '1. Write Once, Run Anywhere: Compiler (javac) translates code into platform-neutral bytecode.',
+        '2. JVM Execution: Java Virtual Machine uses JIT compilation + Garbage Collection for speed & memory safety.',
+        '3. Core Paradigm: Strongly statically typed OOP language widely used in enterprise backends & Android.'
+      ],
+      boxedConclusion: 'JDK = JRE (JVM + Libraries) + Compiler Tools',
+      spokenExplanation: "Java is a strongly typed, object-oriented programming language famous for Write Once, Run Anywhere! Source code compiles to platform-independent bytecode, which the Java Virtual Machine executes natively with automatic memory management.",
+      diagramType: 'code_execution',
+      diagramData: {
+        fn: 'javac / java',
+        input: 'System.out.println("Java")',
+        output: 'JVM Bytecode'
+      },
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  if (/\b(javascript|js|ecmascript|async await|promise|event loop|react|dom)\b/.test(normalizedCS)) {
+    const isReact = /\breact\b/.test(normalizedCS);
+    return {
+      id: 'cs_js_' + Date.now(),
+      subject: isReact ? 'Frontend • React UI' : 'Web • JavaScript',
+      title: isReact ? 'React Component & Virtual DOM Model' : 'JavaScript & Asynchronous Event Loop',
+      primaryFormula: isReact ? 'UI = f(state)   |   Virtual DOM Diffing' : 'Call Stack ⟶ Web APIs ⟶ Microtask / Callback Queue',
+      steps: isReact ? [
+        '1. Declarative Components: UI split into reusable functions returning JSX from props & state.',
+        '2. Hooks & State: useState/useEffect manage reactive state changes and side effects cleanly.',
+        '3. Reconciliation: Virtual DOM diffs minimal tree updates before committing to real browser DOM.'
+      ] : [
+        '1. Single-Threaded Engine: V8 executes synchronous JS frames on one main Call Stack.',
+        '2. Event Loop & Non-Blocking I/O: Timers & fetch callbacks wait in queues until Call Stack clears.',
+        '3. Promises & async/await: Microtask queue drains before next macrotask, preventing UI freezes.'
+      ],
+      boxedConclusion: isReact ? 'One-Way Data Flow: Props Down, Events Up' : 'Non-Blocking Concurrency via Event Loop + Promises',
+      spokenExplanation: isReact
+        ? "React builds interactive user interfaces as pure functions of state! Whenever state updates, React compares the Virtual DOM diff and updates only the minimal changed nodes in the browser."
+        : "JavaScript runs on a single main thread, yet handles thousands of concurrent network requests using its Event Loop! Asynchronous tasks like fetch return Promises whose callbacks run cleanly via the Microtask queue without blocking the page.",
+      diagramType: 'concept_map',
+      diagramData: {
+        center: isReact ? 'UI = f(state)' : 'JS Event Loop',
+        nodes: isReact ? ['Props', 'useState', 'Virtual DOM', 'Real DOM'] : ['Call Stack', 'Web APIs', 'Microtasks', 'Callbacks']
+      },
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  if (/\b(c\+\+|cpp|c language|c programming|what is c)\b/.test(normalizedCS)) {
+    const isCpp = /\b(c\+\+|cpp)\b/.test(normalizedCS);
+    return {
+      id: 'cs_c_cpp_' + Date.now(),
+      subject: isCpp ? 'Systems • C++' : 'Systems • C Language',
+      title: isCpp ? 'C++ Systems & STL Architecture' : 'C Language & Low-Level Systems',
+      primaryFormula: 'Source ⟶ Preprocessor ⟶ Compiler ⟶ Machine Code',
+      steps: [
+        '1. Direct Hardware Control: Compiles straight to native CPU machine instructions with zero VM overhead.',
+        isCpp
+          ? '2. Multi-Paradigm Power: Combines C speed with OOP classes, RAII memory safety, and STL containers.'
+          : '2. Structured Procedural Core: Explicit pointer arithmetic, stack vs heap (malloc/free) control.',
+        '3. Real-World Systems: Powers OS kernels (Linux), game engines, embedded firmware, and browsers.'
+      ],
+      boxedConclusion: 'Zero-Overhead Performance Close to Hardware',
+      spokenExplanation: isCpp
+        ? "C++ extends C with object-oriented classes, templates, and the Standard Template Library while preserving direct hardware speed! It powers game engines, compilers, and high-frequency trading systems."
+        : "C is the foundational procedural systems language created by Dennis Ritchie! Compiling straight to native machine code with direct pointer access, it powers operating system kernels, microcontrollers, and modern language runtimes.",
+      diagramType: 'pointer_memory',
+      diagramData: {},
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  if (/\b(recursion|recursive|base case|fibonacci)\b/.test(normalizedCS)) {
+    return {
+      id: 'cs_recursion_' + Date.now(),
+      subject: 'Algorithms • Recursion',
+      title: 'Recursion & Call Stack Decomposition',
+      primaryFormula: 'f(n) = Base Case (halt)  |  Recursive Step f(n-1)',
+      steps: [
+        '1. Base Case (Stopping Condition): Simplest input solved directly to prevent infinite Stack Overflow.',
+        '2. Recursive Relation: Breaks problem into strictly smaller self-similar subproblems.',
+        '3. Call Stack Unwinding: Each call pushes a stack frame in memory, unwinding results bottom-up.'
+      ],
+      boxedConclusion: 'Every Recursive Function Requires a Converging Base Case',
+      spokenExplanation: "Recursion solves a problem by breaking it down into smaller identical subproblems! Two things are mandatory: a base case where the recursion terminates, and a recursive step that moves closer to that base case on every call.",
+      diagramType: 'tree',
+      diagramData: {},
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  if (/\b(sql|dbms|database|normalization|acid|rdbms|mysql|postgres)\b/.test(normalizedCS)) {
+    return {
+      id: 'cs_dbms_' + Date.now(),
+      subject: 'Databases • SQL & DBMS',
+      title: 'Relational Databases, SQL & ACID Properties',
+      primaryFormula: 'SELECT cols FROM table WHERE cond  |  ACID',
+      steps: [
+        '1. Relational Model: Organizes entities into normalized tables linked by Primary & Foreign Keys.',
+        '2. ACID Transactions: Atomicity, Consistency, Isolation, and Durability guarantee safe writes.',
+        '3. Indexing (B+ Trees): Accelerates WHERE & JOIN queries from O(N) full scan to O(log N).'
+      ],
+      boxedConclusion: 'Normalization Prevents Redundancy | B+ Trees Speed Queries',
+      spokenExplanation: "Relational databases organize structured data into linked tables using primary and foreign keys! Transactions uphold ACID guarantees—Atomicity, Consistency, Isolation, and Durability—while B-Plus Tree indexes accelerate queries logarithmically.",
+      diagramType: 'concept_map',
+      diagramData: {
+        center: 'ACID + SQL',
+        nodes: ['Atomicity', 'Consistency', 'Isolation', 'Durability']
+      },
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  if (/\b(operating system|deadlock|process|thread|virtual memory|paging|cpu scheduling|mutex|semaphore)\b/.test(normalizedCS)) {
+    return {
+      id: 'cs_os_' + Date.now(),
+      subject: 'Systems • Operating Systems',
+      title: 'OS Processes, Threads & Memory Management',
+      primaryFormula: 'Kernel: Process Scheduling + Virtual Memory + I/O',
+      steps: [
+        '1. Process vs Thread: Processes have isolated address spaces; threads share heap memory within a process.',
+        '2. CPU Scheduling: Round-Robin & Priority queues time-slice CPU cores fairly across tasks.',
+        '3. Virtual Memory & Paging: MMU maps virtual pages to physical RAM frames, enabling safe isolation.'
+      ],
+      boxedConclusion: 'OS Kernel Abstracts Hardware Safely Across Concurrent Apps',
+      spokenExplanation: "An Operating System manages CPU scheduling, memory isolation, and hardware I/O! Processes run in protected virtual address spaces, while lightweight threads share process memory to execute concurrent work efficiently.",
+      diagramType: 'concept_map',
+      diagramData: {
+        center: 'OS Kernel',
+        nodes: ['CPU Scheduler', 'Virtual Memory', 'File System', 'Device I/O']
+      },
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
+  if (/\b(machine learning|artificial intelligence|what is ai|what is ml|supervised learning|overfitting|gradient descent)\b/.test(normalizedCS)) {
+    return {
+      id: 'cs_ml_' + Date.now(),
+      subject: 'AI & Data Science',
+      title: 'Machine Learning & Model Generalization',
+      primaryFormula: 'Model f_θ(x)  ⟹  Minimize Loss L(y_pred, y_true)',
+      steps: [
+        '1. Learning Paradigms: Supervised (labeled X→Y), Unsupervised (clustering patterns), Reinforcement (rewards).',
+        '2. Optimization: Gradient Descent iteratively adjusts parameters θ opposite the loss gradient ∇L.',
+        '3. Generalization: Balance bias & variance using train/validation splits to avoid overfitting.'
+      ],
+      boxedConclusion: 'θ_new = θ_old - η · ∇Loss   (Iterative Pattern Learning)',
+      spokenExplanation: "Machine Learning enables computers to learn predictive patterns from data rather than explicit hardcoded rules! By defining a loss function and updating parameters via gradient descent, models generalize to unseen inputs.",
+      diagramType: 'neural_net',
+      diagramData: {},
+      isCustom: true,
+      rawQuery: query
+    };
+  }
+
   return null;
+}
+
+/**
+ * Generates a realistic 3D pedagogical timeline (walk -> write -> diagram -> point -> speak)
+ */
+export function buildClientTeachingTimeline(plan) {
+  return [
+    { t_ms: 0, action: 'WALK_TO_TARGET', params: { target: 'chalkboard' } },
+    { t_ms: 150, action: 'TURN', params: { facing: 'chalkboard' } },
+    { t_ms: 250, action: 'WRITE_EQUATION', params: { stage: 1 } },
+    { t_ms: 600, action: 'WRITE_EQUATION', params: { stage: 2 } },
+    { t_ms: 950, action: 'WRITE_EQUATION', params: { stage: 3 } },
+    { t_ms: 1300, action: 'WRITE_EQUATION', params: { stage: 4 } },
+    { t_ms: 1650, action: 'DRAW_DIAGRAM', params: { stage: 5 } },
+    { t_ms: 1950, action: 'LOOK_AT_STUDENT', params: {} },
+    { t_ms: 2050, action: 'POINT', params: {} },
+    { t_ms: 2100, action: 'SPEAK', params: { text: plan?.spokenExplanation || '' } },
+  ];
 }
 
 /**
@@ -522,6 +941,60 @@ export const CURATED_KNOWLEDGE_BASE = [
     spokenExplanation: "Bayes' theorem is the mathematical foundation of probabilistic reasoning and machine learning. It tells us how to update our belief in a hypothesis A after observing new evidence B: posterior equals likelihood times prior, divided by evidence!",
     diagramType: 'formula_flow',
     diagramData: {}
+  },
+  {
+    keywords: ['sky blue', 'rayleigh', 'scattering'],
+    id: 'rayleigh_scattering',
+    subject: 'Optics & Atmospheric Physics',
+    title: 'Why Is the Sky Blue? (Rayleigh Scattering)',
+    primaryFormula: 'Scattering Intensity  I ∝ 1 / λ⁴',
+    steps: [
+      '1. Sunlight Spectrum: White sunlight mixes wavelengths from red (~700nm) to violet/blue (~450nm).',
+      '2. Shorter Wavelengths Scatter More: N₂ and O₂ air molecules scatter shorter blue waves ~10x stronger than red.',
+      '3. Sky Perception: Violet scatters strongly too, but solar output + human eye cones peak in sky blue.'
+    ],
+    boxedConclusion: 'Short λ (Blue) Scatters Widely by 1/λ⁴ Atmospheric Law',
+    spokenExplanation: "The sky appears blue due to Rayleigh scattering! Sunlight contains all visible colors, and because scattering intensity scales inversely with wavelength to the fourth power, short blue wavelengths scatter roughly ten times more strongly off nitrogen and oxygen molecules across the entire sky.",
+    diagramType: 'sine_wave',
+    diagramData: {}
+  },
+  {
+    keywords: ['tcp', 'http', 'https', 'dns', 'osi model', 'networking', 'ip address', 'api'],
+    id: 'computer_networks',
+    subject: 'Systems • Networking',
+    title: 'Internet Protocols: DNS, TCP/IP & HTTP',
+    primaryFormula: 'DNS Resolution ⟶ TCP 3-Way Handshake ⟶ HTTP Request',
+    steps: [
+      '1. DNS Lookup: Translates human domain names (lumixora.in) into routable IP addresses.',
+      '2. TCP Reliability: SYN ⟶ SYN-ACK ⟶ ACK handshake guarantees ordered, lossless packet delivery.',
+      '3. HTTP / REST APIs: Stateless request-response exchange (GET, POST, JSON payloads) over TLS.'
+    ],
+    boxedConclusion: 'Layered Stack: Application (HTTP) ⟶ Transport (TCP) ⟶ Network (IP)',
+    spokenExplanation: "When you visit a website or call an API, DNS first resolves the hostname to an IP address. TCP then performs a reliable three-way handshake—SYN, SYN-ACK, and ACK—before HTTP exchanges encrypted application payloads over the wire!",
+    diagramType: 'concept_map',
+    diagramData: {
+      center: 'HTTP / TLS',
+      nodes: ['DNS Resolve', 'TCP Handshake', 'IP Routing', 'JSON Response']
+    }
+  },
+  {
+    keywords: ['thermodynamics', 'entropy', 'enthalpy', 'carnot', 'second law of thermo'],
+    id: 'thermodynamics',
+    subject: 'Physics • Thermodynamics',
+    title: 'Laws of Thermodynamics & Entropy',
+    primaryFormula: 'ΔU = Q - W   &   ΔS_universe ≥ 0',
+    steps: [
+      '1. First Law (Conservation): Internal energy change ΔU equals heat added Q minus work done W.',
+      '2. Second Law (Entropy): Spontaneous processes increase total disorder / entropy ΔS ≥ 0.',
+      '3. Carnot Efficiency: Maximum thermal engine efficiency is η = 1 - T_cold / T_hot.'
+    ],
+    boxedConclusion: 'Energy Is Conserved; Usable Work Degrades as Entropy Rises',
+    spokenExplanation: "Thermodynamics governs heat, work, and energy transformations! The First Law guarantees energy conservation—delta U equals Q minus W—while the Second Law states that total universe entropy always rises in spontaneous processes.",
+    diagramType: 'concept_map',
+    diagramData: {
+      center: 'ΔU = Q - W',
+      nodes: ['0th Thermal Eq', '1st Energy Cons', '2nd Entropy ↑', '3rd Zero Kelvin']
+    }
   }
 ];
 
@@ -909,8 +1382,12 @@ function solveCalculusExpression(rawQuery) {
  * @param {string} rawQuery
  * @returns {Object} Structured lecture plan
  */
-export function analyzeDoubt(rawQuery = '') {
-  const query = (rawQuery || '').trim();
+/**
+ * Checks deterministic math/code solvers and curated CS/STEM knowledge base only.
+ * Returns null if no exact or curated match exists (allowing Live AI / Wiki lookup first).
+ */
+export function analyzeExactOrCuratedDoubt(rawQuery = '') {
+  const query = normalizeTypoQuery((rawQuery || '').trim());
   const lower = query.toLowerCase();
 
   // 0. Conversational & Persona queries ("who are you", "who r u", "hi", "hello", "what can you do")
@@ -933,27 +1410,27 @@ export function analyzeDoubt(rawQuery = '') {
       diagramType: 'mentor_emblem',
       diagramData: {},
       isCustom: true,
-      rawQuery: query
+      rawQuery
     };
   }
 
-  // 1. Solve Arithmetic, Print statements, and Math expressions (e.g. "printgf(2+4)", "printf(2+4)", "2+4", "15 * 12")
+  // 1. Solve Arithmetic, Print statements, and Math expressions
   const arithCode = solveArithmeticOrCodeExpression(query);
   if (arithCode) return arithCode;
 
-  // 2. Solve Computer Science concepts (e.g. "pointers in c", "binary search", "linked list", "stack", "queue")
+  // 2. Solve Computer Science concepts
   const csConcept = solveCodingConceptQuery(query);
   if (csConcept) return csConcept;
 
-  // 3. Solve systems of linear equations (e.g. "A+B=4, A+2B=8 FIND A & B")
+  // 3. Solve systems of linear equations
   const linearSys = solveLinearSystem(query);
   if (linearSys) return linearSys;
 
-  // 4. Solve numeric quadratic equations (e.g. "x^2 - 5x + 6 = 0")
+  // 4. Solve numeric quadratic equations
   const numQuad = solveNumericQuadratic(query);
   if (numQuad) return numQuad;
 
-  // 5. Solve single-variable linear equations (e.g. "2x + 6 = 18")
+  // 5. Solve single-variable linear equations
   const singleLin = solveSingleLinear(query);
   if (singleLin) return singleLin;
 
@@ -961,18 +1438,28 @@ export function analyzeDoubt(rawQuery = '') {
   const calcResult = solveCalculusExpression(query);
   if (calcResult) return calcResult;
 
-  // 5. Check curated knowledge base for exact / strong keyword match
+  // 7. Check curated knowledge base for exact / strong keyword match
   for (const entry of CURATED_KNOWLEDGE_BASE) {
     if (entry.keywords.some(kw => lower.includes(kw))) {
       return {
         ...entry,
         isCustom: false,
-        rawQuery: query
+        rawQuery
       };
     }
   }
 
-  // 6. Dynamic Semantic Intent & Subject Classifier
+  return null;
+}
+
+export function analyzeDoubt(rawQuery = '') {
+  const exact = analyzeExactOrCuratedDoubt(rawQuery);
+  if (exact) return exact;
+
+  const query = normalizeTypoQuery((rawQuery || '').trim());
+  const lower = query.toLowerCase();
+
+  // Dynamic Semantic Intent & Subject Classifier
   let detectedSubject = 'General STEM & Problem Solving';
   let diagramType = 'formula_flow';
   let primaryFormula = 'Principle ✦ Analysis';

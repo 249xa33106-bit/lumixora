@@ -79,40 +79,44 @@ export async function onRequestPost(context) {
       }
     }
 
-    // 2. Secondary Edge Engine: Gemini 1.5 Flash
+    // 2. Secondary Edge Engine: Gemini Flash (active v1beta models)
     if (geminiKey) {
-      try {
-        const promptText = chatMessages
-          .map(m => `${m.role.toUpperCase()}: ${typeof m.content === 'string' ? m.content : JSON.stringify(m.content)}`)
-          .join('\n\n');
+      const promptText = chatMessages
+        .map(m => `${m.role.toUpperCase()}: ${typeof m.content === 'string' ? m.content : JSON.stringify(m.content)}`)
+        .join('\n\n');
 
-        const gRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: promptText }] }],
-              generationConfig: {
-                temperature,
-                maxOutputTokens: Math.min(maxTokens, 4096),
-              },
-            }),
-          }
-        );
+      for (const geminiModel of ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-1.5-flash']) {
+        try {
+          const gRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: promptText }] }],
+                generationConfig: {
+                  temperature,
+                  maxOutputTokens: Math.min(maxTokens, 4096),
+                },
+              }),
+            }
+          );
 
-        if (gRes.ok) {
-          const data = await gRes.json();
-          const content = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-          if (content) {
-            return new Response(JSON.stringify({ ok: true, content, engine: 'gemini-1.5-flash' }), {
-              status: 200,
-              headers: corsHeaders,
-            });
+          if (gRes.ok) {
+            const data = await gRes.json();
+            const content = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+            if (content) {
+              return new Response(JSON.stringify({ ok: true, content, engine: geminiModel }), {
+                status: 200,
+                headers: corsHeaders,
+              });
+            }
+          } else if (gRes.status === 401 || gRes.status === 403) {
+            break;
           }
+        } catch (err) {
+          // Try next model or fallback to OpenRouter
         }
-      } catch (err) {
-        // Fallback to OpenRouter
       }
     }
 

@@ -1,6 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
 import LuminaReal3DScene from '../components/Lumina3DClassroom/LuminaReal3DScene';
-import { Sparkles, BarChart2 } from 'lucide-react';
 
 /**
  * 🌟 Lumixora Crystal Emblem
@@ -26,58 +25,45 @@ function LumixoraFlowerEmblem({ className = "w-5 h-5" }) {
 
 export default function PersonalMentor({ user, setActiveTab: setPlatformTab, onBackHome }) {
   const studentName = user?.name || user?.displayName || 'Scholar';
+  const [language, setLanguage] = useState('en'); // 'en' | 'te' | 'hi'
 
   return (
     <div className="fixed inset-0 z-50 bg-[#090614] text-white flex flex-col justify-between overflow-hidden select-none">
-      
-      {/* ─── 1. TOP HEADER (MATCHING USER REFERENCE DESIGN) ─── */}
-      <header className="absolute top-0 left-0 right-0 z-40 px-6 py-4 flex items-center justify-between pointer-events-none">
-        
-        {/* Brand & Mentor Status */}
-        <div className="flex items-center gap-3 pointer-events-auto">
-          <div className="w-10 h-10 rounded-xl bg-purple-950/80 border border-purple-500/40 flex items-center justify-center shadow-lg shadow-purple-500/20">
-            <LumixoraFlowerEmblem className="w-6 h-6" />
+
+      {/* ─── 1. MINIMAL STUDIO HEADER (Lumixora Branding + Language + Exit Studio) ─── */}
+      <header className="absolute top-0 left-0 right-0 z-40 px-6 py-3 flex items-center justify-between pointer-events-none">
+
+        {/* Brand */}
+        <div className="flex items-center gap-3 pointer-events-auto px-3.5 py-1.5 rounded-full bg-black/55 border border-white/15 backdrop-blur-md shadow-lg">
+          <div className="w-8 h-8 rounded-full bg-purple-900/60 border border-purple-400/30 flex items-center justify-center">
+            <LumixoraFlowerEmblem className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-black tracking-widest uppercase text-white font-sans">LUMIXORA</span>
-              <span className="px-2.5 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-300 text-[10px] font-black uppercase tracking-wider">
-                Lumina AI
-              </span>
-            </div>
-            <p className="text-[11px] text-purple-300/80 font-medium tracking-tight">Your Personal Polymath Mentor</p>
+            <span className="text-xs font-black tracking-widest uppercase text-white font-sans block leading-tight">LUMIXORA</span>
+            <p className="text-[10px] text-purple-200/85 font-medium tracking-tight leading-tight">Lumina Human Intelligence</p>
           </div>
         </div>
 
-        {/* Right Action Pills */}
+        {/* Right Controls: Language Selector & Exit Studio */}
         <div className="flex items-center gap-2.5 pointer-events-auto">
-          {/* Lumina Studio Active Pill */}
-          <button 
-            className="px-4 py-2 rounded-full text-xs font-bold transition-all bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-lg shadow-purple-600/30 flex items-center gap-1.5 cursor-pointer border border-purple-400/30"
+          <select
+            aria-label="Conversation Language"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            className="px-3 py-1.5 rounded-full text-xs font-semibold bg-black/60 border border-white/20 text-gray-200 backdrop-blur-md cursor-pointer focus:outline-none"
           >
-            <Sparkles className="w-3.5 h-3.5 text-purple-200" />
-            <span>Lumina Studio</span>
-          </button>
+            <option value="en">English</option>
+            <option value="te">తెలుగు (Telugu)</option>
+            <option value="hi">हिन्दी (Hindi)</option>
+          </select>
 
-          {/* Study Analytics Pill */}
-          <button 
-            onClick={() => {
-              if (setPlatformTab) setPlatformTab('learning-hub');
-            }}
-            className="px-4 py-2 rounded-full text-xs font-bold transition-all bg-black/60 hover:bg-black/90 border border-white/20 text-gray-200 hover:text-white flex items-center gap-1.5 cursor-pointer shadow-xl backdrop-blur-md"
-          >
-            <BarChart2 className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Study Analytics</span>
-          </button>
-
-          {/* Exit Studio Button */}
           <button
             onClick={() => {
               if (onBackHome) onBackHome();
               else if (setPlatformTab) setPlatformTab('dashboard');
               else window.location.hash = '';
             }}
-            className="px-4 py-2 rounded-full text-xs font-bold transition-all bg-black/60 hover:bg-black/90 border border-white/20 text-gray-200 hover:text-white cursor-pointer shadow-xl backdrop-blur-md"
+            className="px-4 py-1.5 rounded-full text-xs font-bold transition-all bg-black/60 hover:bg-black/90 border border-white/20 text-gray-200 hover:text-white cursor-pointer backdrop-blur-md"
           >
             ← Exit Studio
           </button>
@@ -85,9 +71,9 @@ export default function PersonalMentor({ user, setActiveTab: setPlatformTab, onB
 
       </header>
 
-      {/* ─── 2. THE REAL 3D PHYSICAL CLASSROOM & RIGGED HUMAN MODEL ─── */}
+      {/* ─── 2. FULL-SCREEN 3D HUMAN & CLASSROOM STAGE ─── */}
       <main className="w-full h-full absolute inset-0">
-        <LuminaReal3DScene studentName={studentName} />
+        <LuminaReal3DScene studentName={studentName} language={language} />
       </main>
 
     </div>

@@ -3,11 +3,63 @@
  * 
  * Provides high-fidelity 2D chalkboard rendering for Three.js:
  * - Authentic green slate texture with chalk dust gradient & eraser wipes
- * - Progressive stroke-by-stroke animation synchronized with Lumina's arm writing
- * - Dynamic Parametric Parabola with interactive (a, b, c) sliders & live discriminant
- * - Specialized STEM diagrams: Sine waves, Circuits, Trees, Force vectors, Triangles
- * - Interactive Student Drawing & Sponge Eraser layer
+ * - Layered chalk canvas so sponge eraser removes chalk cleanly to slate (zero grey smudges)
+ * - Word-wrapped left column (never collides with right-side diagrams)
+ * - Specialized STEM & CS diagrams: Parabolas, Linear Systems, Code Execution, Concept Maps,
+ *   Pointer Memory, Neural Nets, Linked Lists, Stacks/Queues, Hash Tables, Circuits, Trees
  */
+
+let offscreenChalkCanvas = null;
+
+function getChalkLayer(W, H) {
+  if (typeof document === 'undefined') return null;
+  if (!offscreenChalkCanvas) {
+    offscreenChalkCanvas = document.createElement('canvas');
+  }
+  if (offscreenChalkCanvas.width !== W) offscreenChalkCanvas.width = W;
+  if (offscreenChalkCanvas.height !== H) offscreenChalkCanvas.height = H;
+  return offscreenChalkCanvas;
+}
+
+function wrapTextLines(ctx, text, maxWidth, maxLines = 4) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      if (current) lines.push(current);
+      if (ctx.measureText(word).width > maxWidth) {
+        // Hard-break unusually long tokens (like formulas/URLs)
+        let chunk = '';
+        for (const ch of word) {
+          if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+            lines.push(chunk);
+            chunk = ch;
+          } else {
+            chunk += ch;
+          }
+        }
+        current = chunk;
+      } else {
+        current = word;
+      }
+      if (lines.length >= maxLines) break;
+    }
+  }
+  if (current && lines.length < maxLines) {
+    lines.push(current);
+  }
+  if (lines.length === maxLines && words.join(' ').length > lines.join(' ').length + 3) {
+    const last = lines[maxLines - 1];
+    lines[maxLines - 1] = last.length > 3 ? `${last.slice(0, Math.max(1, last.length - 3))}...` : last;
+  }
+  return lines;
+}
 
 /**
  * Render the full chalkboard canvas
@@ -29,7 +81,7 @@ export function renderChalkboardToCanvas(
   const W = canvas.width;
   const H = canvas.height;
 
-  // ── 1. BASE DARK GREEN SLATE BLACKBOARD ──
+  // ── 1. BASE DARK GREEN SLATE BLACKBOARD (ALWAYS IMMUTABLE BACKGROUND) ──
   ctx.fillStyle = '#173a2b';
   ctx.fillRect(0, 0, W, H);
 
@@ -40,7 +92,7 @@ export function renderChalkboardToCanvas(
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle realistic eraser wipe marks
+  // Subtle realistic slate wipe texture
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
   ctx.lineWidth = 22;
   for (let i = 0; i < 5; i++) {
@@ -50,100 +102,143 @@ export function renderChalkboardToCanvas(
     ctx.stroke();
   }
 
-  // If stage is 0 (blank board being prepared), render student strokes and return
-  if (progressiveStage <= 0 || !lecturePlan) {
-    renderStudentStrokes(ctx, studentStrokes);
-    return;
+  // Paint all chalk & diagrams on an isolated transparent layer so sponge eraser
+  // uses destination-out cleanly without ever painting grey blobs over the slate
+  const chalkCanvas = getChalkLayer(W, H);
+  const chalkCtx = chalkCanvas ? chalkCanvas.getContext('2d') : ctx;
+  if (chalkCanvas) {
+    chalkCtx.clearRect(0, 0, W, H);
+    chalkCtx.globalCompositeOperation = 'source-over';
   }
 
-  // ── 2. STAGE 1: TITLE & SUBJECT PILL ──
-  if (progressiveStage >= 1) {
-    // Dynamic Subject Tag Width
-    const subjText = (lecturePlan.subject || 'STEM').toUpperCase();
-    ctx.font = 'bold 13px "Courier New", monospace';
-    const pillW = Math.max(100, Math.min(260, ctx.measureText(subjText).width + 28));
+  if (progressiveStage > 0 && lecturePlan) {
+    const LEFT_X = 65;
+    const LEFT_MAX_W = 635; // Guarantees a clean 40px gutter before diagram at X=740
 
-    ctx.fillStyle = 'rgba(192, 132, 252, 0.25)';
-    ctx.strokeStyle = '#c084fc';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(60, 38, pillW, 32, [8]);
-    ctx.fill();
-    ctx.stroke();
+    // ── 2. STAGE 1: TITLE & SUBJECT PILL ──
+    if (progressiveStage >= 1) {
+      const subjText = (lecturePlan.subject || 'STEM').toUpperCase();
+      chalkCtx.font = 'bold 13px "Courier New", monospace';
+      const pillW = Math.max(100, Math.min(260, chalkCtx.measureText(subjText).width + 28));
 
-    ctx.fillStyle = '#e9d5ff';
-    ctx.fillText(subjText.slice(0, 24), 74, 59);
+      chalkCtx.fillStyle = 'rgba(192, 132, 252, 0.25)';
+      chalkCtx.strokeStyle = '#c084fc';
+      chalkCtx.lineWidth = 1.5;
+      chalkCtx.beginPath();
+      chalkCtx.roundRect(60, 36, pillW, 32, [8]);
+      chalkCtx.fill();
+      chalkCtx.stroke();
 
-    // Main Lecture Title positioned dynamically after pill
-    ctx.fillStyle = '#fef08a';
-    ctx.font = 'italic 32px "Times New Roman", Georgia, serif';
-    const titleStartX = 60 + pillW + 20;
-    const displayTitle = lecturePlan.title.length > 36 
-      ? `${lecturePlan.title.slice(0, 34)}...` 
-      : lecturePlan.title;
-    ctx.fillText(displayTitle, titleStartX, 63);
+      chalkCtx.fillStyle = '#e9d5ff';
+      chalkCtx.fillText(subjText.slice(0, 26), 74, 57);
 
-    // Decorative chalk underline under title
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.4)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(60, 85);
-    ctx.lineTo(W - 60, 85);
-    ctx.stroke();
+      // Main Lecture Title positioned dynamically after pill, fitted safely inside remaining header
+      chalkCtx.fillStyle = '#fef08a';
+      chalkCtx.font = 'italic 30px "Times New Roman", Georgia, serif';
+      const titleStartX = 60 + pillW + 20;
+      const titleMaxW = W - 60 - titleStartX;
+      let displayTitle = lecturePlan.title || 'Lumina Concept';
+      while (displayTitle.length > 10 && chalkCtx.measureText(displayTitle).width > titleMaxW) {
+        displayTitle = `${displayTitle.slice(0, -4)}...`;
+      }
+      chalkCtx.fillText(displayTitle, titleStartX, 61);
+
+      // Decorative chalk underline under title
+      chalkCtx.strokeStyle = 'rgba(254, 240, 138, 0.4)';
+      chalkCtx.lineWidth = 2;
+      chalkCtx.beginPath();
+      chalkCtx.moveTo(60, 84);
+      chalkCtx.lineTo(W - 60, 84);
+      chalkCtx.stroke();
+    }
+
+    let cursorY = 126;
+
+    // ── 3. STAGE 2: PRIMARY FORMULA / AXIOM (AUTO-SCALED & WRAPPED INSIDE LEFT COLUMN) ──
+    if (progressiveStage >= 2 && lecturePlan.primaryFormula) {
+      const formula = String(lecturePlan.primaryFormula).trim();
+      let fontSize = 28;
+      chalkCtx.font = `bold ${fontSize}px "Courier New", monospace`;
+      if (chalkCtx.measureText(formula).width > LEFT_MAX_W) {
+        fontSize = 22;
+        chalkCtx.font = `bold ${fontSize}px "Courier New", monospace`;
+      }
+      if (chalkCtx.measureText(formula).width > LEFT_MAX_W) {
+        fontSize = 19;
+        chalkCtx.font = `bold ${fontSize}px "Courier New", monospace`;
+      }
+
+      const formulaLines = wrapTextLines(chalkCtx, formula, LEFT_MAX_W, 2);
+      chalkCtx.fillStyle = '#f8fafc';
+      chalkCtx.shadowColor = 'rgba(255, 255, 255, 0.35)';
+      chalkCtx.shadowBlur = 6;
+      formulaLines.forEach((line) => {
+        chalkCtx.fillText(line, LEFT_X, cursorY);
+        cursorY += fontSize + 8;
+      });
+      chalkCtx.shadowBlur = 0;
+      cursorY += 14;
+    } else {
+      cursorY = 175;
+    }
+
+    // ── 4. STAGE 3: STEP-BY-STEP DERIVATION (WORD-WRAPPED WITHIN LEFT COLUMN) ──
+    if (progressiveStage >= 3 && Array.isArray(lecturePlan.steps) && lecturePlan.steps.length > 0) {
+      chalkCtx.font = '18px "Courier New", monospace';
+      const maxStepsY = 395;
+
+      lecturePlan.steps.slice(0, 4).forEach((step) => {
+        if (cursorY >= maxStepsY) return;
+        const stepLines = wrapTextLines(chalkCtx, step, LEFT_MAX_W, 3);
+        chalkCtx.fillStyle = '#a7f3d0';
+        stepLines.forEach((line, lIdx) => {
+          if (cursorY < maxStepsY) {
+            chalkCtx.fillStyle = lIdx === 0 ? '#6ee7b7' : '#a7f3d0';
+            chalkCtx.fillText(lIdx === 0 ? line : `   ${line}`, LEFT_X, cursorY);
+            cursorY += 24;
+          }
+        });
+        cursorY += 10;
+      });
+    }
+
+    // ── 5. STAGE 4: BOXED CONCLUSION / FORMULA BOX ──
+    if (progressiveStage >= 4 && lecturePlan.boxedConclusion) {
+      const boxY = Math.min(458, Math.max(408, cursorY + 10));
+      const boxW = LEFT_MAX_W;
+      const boxH = Math.min(118, H - boxY - 26);
+
+      chalkCtx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+      chalkCtx.fillRect(LEFT_X, boxY, boxW, boxH);
+      chalkCtx.strokeStyle = '#38bdf8';
+      chalkCtx.lineWidth = 2.5;
+      chalkCtx.strokeRect(LEFT_X, boxY, boxW, boxH);
+
+      chalkCtx.fillStyle = '#38bdf8';
+      chalkCtx.font = 'bold 15px "Courier New", monospace';
+      chalkCtx.fillText('✦ KEY TAKEAWAY / CONCLUSION:', LEFT_X + 18, boxY + 28);
+
+      chalkCtx.fillStyle = '#f8fafc';
+      chalkCtx.font = 'bold 19px "Courier New", monospace';
+      const concLines = wrapTextLines(chalkCtx, lecturePlan.boxedConclusion, boxW - 36, 2);
+      concLines.forEach((line, i) => {
+        chalkCtx.fillText(line, LEFT_X + 18, boxY + 58 + i * 26);
+      });
+    }
+
+    // ── 6. STAGE 5: DYNAMIC PARAMETRIC DIAGRAM (RIGHT HALF OF BOARD) ──
+    if (progressiveStage >= 5) {
+      renderDiagram(chalkCtx, lecturePlan, sliderParams);
+    }
   }
 
-  // ── 3. STAGE 2: PRIMARY FORMULA / AXIOM ──
-  if (progressiveStage >= 2 && lecturePlan.primaryFormula) {
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 36px "Courier New", monospace';
-    ctx.shadowColor = 'rgba(255, 255, 255, 0.4)';
-    ctx.shadowBlur = 6;
-    ctx.fillText(lecturePlan.primaryFormula, 80, 142);
-    ctx.shadowBlur = 0;
+  // ── 7. STUDENT INTERACTIVE CHALK & SPONGE ERASER LAYER ──
+  renderStudentStrokes(chalkCtx, studentStrokes);
+
+  // Composite chalk layer onto green slate background
+  if (chalkCanvas && chalkCanvas !== ctx) {
+    ctx.drawImage(chalkCanvas, 0, 0);
   }
-
-  // ── 4. STAGE 3: STEP-BY-STEP DERIVATION ──
-  if (progressiveStage >= 3 && lecturePlan.steps && lecturePlan.steps.length > 0) {
-    ctx.font = '21px "Courier New", monospace';
-    ctx.fillStyle = '#a7f3d0';
-
-    lecturePlan.steps.forEach((step, idx) => {
-      // Chalk bullet
-      ctx.fillStyle = '#6ee7b7';
-      ctx.fillText(step, 80, 195 + idx * 48);
-    });
-  }
-
-  // ── 5. STAGE 4: BOXED CONCLUSION / FORMULA BOX ──
-  if (progressiveStage >= 4 && lecturePlan.boxedConclusion) {
-    const boxY = 380;
-    const boxW = 640;
-    const boxH = 110;
-
-    // Glowing chalk border
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(70, boxY, boxW, boxH);
-
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 16px "Courier New", monospace';
-    ctx.fillText('✦ KEY TAKEAWAY / CONCLUSION:', 90, boxY + 32);
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 24px "Courier New", monospace';
-    const cleanConc = lecturePlan.boxedConclusion.length > 48 
-      ? `${lecturePlan.boxedConclusion.slice(0, 45)}...` 
-      : lecturePlan.boxedConclusion;
-    ctx.fillText(cleanConc, 90, boxY + 75);
-  }
-
-  // ── 6. STAGE 5: DYNAMIC PARAMETRIC DIAGRAM (RIGHT HALF OF BOARD) ──
-  if (progressiveStage >= 5) {
-    renderDiagram(ctx, lecturePlan, sliderParams);
-  }
-
-  // ── 7. STUDENT INTERACTIVE CHALK & ERASER LAYER ──
-  renderStudentStrokes(ctx, studentStrokes);
 }
 
 /**
@@ -605,68 +700,266 @@ function renderDiagram(ctx, lecturePlan, sliderParams) {
     });
     ctx.textAlign = 'left';
 
-  } else {
-    // ── GENERAL SCIENTIFIC FLOW DIAGRAM ──
+  } else if (diagType === 'code_execution') {
+    // ── CODE EXECUTION & PROGRAM TRACE PANEL ──
+    const d = lecturePlan.diagramData || {};
+    const boxX = startX + 10;
+    const boxW = endX - startX - 20;
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2;
-    ctx.strokeRect(startX + 40, 160, 320, 80);
-    ctx.strokeRect(startX + 40, 290, 320, 80);
-    ctx.strokeRect(startX + 40, 420, 320, 80);
+    ctx.beginPath();
+    ctx.roundRect(boxX, 130, boxW, 250, [14]);
+    ctx.fill();
+    ctx.stroke();
 
-    ctx.font = 'bold 18px "Courier New", monospace';
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText('1. Input & Initial State', startX + 60, 205);
-    ctx.fillText('2. Analytical Transform', startX + 60, 335);
-    ctx.fillText('3. Stable Solution', startX + 60, 465);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 14px "Courier New", monospace';
+    ctx.fillText(`▶ RUNTIME TRACE · ${(d.fn || 'code').toUpperCase()}`, boxX + 18, 160);
 
-    // Connecting arrows
+    const codeLines = Array.isArray(d.codeLines) && d.codeLines.length > 0
+      ? d.codeLines
+      : [
+          `Input Expression:`,
+          `  ${d.fn || 'exec'}(${d.input || 'x'})`,
+          `Execution State: Verified OK`
+        ];
+
+    ctx.font = '16px "Courier New", monospace';
+    codeLines.slice(0, 5).forEach((ln, idx) => {
+      ctx.fillStyle = ln.trim().startsWith('#') ? '#94a3b8' : '#e2e8f0';
+      const clipped = ln.length > 32 ? `${ln.slice(0, 30)}..` : ln;
+      ctx.fillText(clipped, boxX + 18, 200 + idx * 32);
+    });
+
+    // Output Pill
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(boxX, 405, boxW, 85, [12]);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#6ee7b7';
+    ctx.font = 'bold 14px "Courier New", monospace';
+    ctx.fillText('STDOUT OUTPUT:', boxX + 18, 432);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px "Courier New", monospace';
+    const outStr = String(d.output ?? 'Success');
+    ctx.fillText(outStr.length > 26 ? `${outStr.slice(0, 24)}..` : outStr, boxX + 18, 468);
+
+  } else if (diagType === 'concept_map') {
+    // ── INTERCONNECTED CONCEPT MIND-MAP ──
+    const d = lecturePlan.diagramData || {};
+    const centerLabel = String(d.center || lecturePlan.title || 'Core Concept').slice(0, 18);
+    const nodes = Array.isArray(d.nodes) && d.nodes.length >= 4
+      ? d.nodes.slice(0, 4)
+      : ['Principles', 'Mechanism', 'Structure', 'Applications'];
+
+    const cx = midX;
+    const cy = 325;
+    const targets = [
+      { x: cx - 105, y: 185, label: nodes[0] },
+      { x: cx + 105, y: 185, label: nodes[1] },
+      { x: cx - 105, y: 465, label: nodes[2] },
+      { x: cx + 105, y: 465, label: nodes[3] },
+    ];
+
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 2.5;
+    targets.forEach((t) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(t.x, t.y);
+      ctx.stroke();
+    });
+
+    targets.forEach((t) => {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(t.x - 82, t.y - 26, 164, 52, [12]);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 14px "Courier New", monospace';
+      ctx.fillStyle = '#e0f2fe';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(t.label).slice(0, 16), t.x, t.y + 5);
+    });
+
+    // Center Hub
+    ctx.fillStyle = 'rgba(126, 34, 206, 0.45)';
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(cx - 105, cy - 30, 210, 60, [16]);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 16px "Courier New", monospace';
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(centerLabel, cx, cy + 6);
+    ctx.textAlign = 'left';
+
+  } else if (diagType === 'pointer_memory') {
+    // ── RAM POINTER & MEMORY ADDRESS DIAGRAM ──
+    const d = lecturePlan.diagramData || {};
+    const valStr = `${d.varName || 'val'} = ${d.val ?? 42}`;
+    const addrStr = d.addr || '0x7ffd';
+
+    ctx.font = 'bold 16px "Courier New", monospace';
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText('RAM Memory Layout', startX + 25, 145);
+
+    // Variable Cell
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(startX + 40, 180, 320, 90);
+    ctx.fillRect(startX + 40, 180, 320, 90);
+    ctx.fillStyle = '#6ee7b7';
+    ctx.fillText(`Addr: ${addrStr}`, startX + 60, 212);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px "Courier New", monospace';
+    ctx.fillText(valStr, startX + 60, 248);
+
+    // Arrow up from ptr -> val
     ctx.strokeStyle = '#c084fc';
     ctx.lineWidth = 3;
-    [240, 370].forEach(y => {
+    ctx.beginPath();
+    ctx.moveTo(midX, 370);
+    ctx.lineTo(midX, 275);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(midX - 8, 288);
+    ctx.lineTo(midX, 275);
+    ctx.lineTo(midX + 8, 288);
+    ctx.stroke();
+
+    // Pointer Cell
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.strokeRect(startX + 40, 370, 320, 90);
+    ctx.fillRect(startX + 40, 370, 320, 90);
+    ctx.font = 'bold 16px "Courier New", monospace';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText(`Pointer (*ptr)`, startX + 60, 402);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px "Courier New", monospace';
+    ctx.fillText(`holds ⟶ ${addrStr}`, startX + 60, 438);
+
+  } else if (diagType === 'neural_net') {
+    // ── LAYERED NEURAL NETWORK GRAPH ──
+    const layers = [
+      [startX + 65, [210, 315, 420]],
+      [midX, [175, 270, 365, 460]],
+      [endX - 65, [260, 370]]
+    ];
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.lineWidth = 1.8;
+    for (let l = 0; l < layers.length - 1; l++) {
+      const [x1, ys1] = layers[l];
+      const [x2, ys2] = layers[l + 1];
+      ys1.forEach(y1 => ys2.forEach(y2 => {
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      }));
+    }
+    const colors = ['#38bdf8', '#c084fc', '#34d399'];
+    layers.forEach(([x, ys], li) => {
+      ys.forEach(y => {
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = colors[li];
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(x, y, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      });
+    });
+    ctx.font = 'bold 15px "Courier New", monospace';
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText('Input     Hidden     Output', startX + 35, 130);
+
+  } else {
+    // ── STRUCTURED ANALYTICAL FLOW DIAGRAM ──
+    const subjTitle = (lecturePlan.subject || 'STEM Synthesis').slice(0, 28);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 16px "Courier New", monospace';
+    ctx.fillText(subjTitle, startX + 30, 135);
+
+    const labels = [
+      '1. Core Principle & Scope',
+      '2. Structural Mechanism',
+      '3. Practical Takeaway'
+    ];
+    [165, 290, 415].forEach((y, i) => {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+      ctx.strokeStyle = i === 2 ? '#34d399' : '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(startX + 25, y, 350, 76, [12]);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 17px "Courier New", monospace';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(labels[i], startX + 45, y + 44);
+    });
+
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 3;
+    [241, 366].forEach(y => {
       ctx.beginPath();
       ctx.moveTo(midX, y);
-      ctx.lineTo(midX, y + 50);
+      ctx.lineTo(midX, y + 49);
       ctx.stroke();
     });
   }
 }
 
 /**
- * Render student's interactive chalk and eraser drawing strokes over the board
+ * Render student's interactive chalk and sponge eraser strokes on the chalk layer
+ * Uses 'destination-out' for eraser strokes so chalk removes cleanly down to slate
  */
 function renderStudentStrokes(ctx, studentStrokes) {
   if (!studentStrokes || studentStrokes.length === 0) return;
 
+  ctx.save();
   studentStrokes.forEach(stroke => {
-    if (!stroke.points || stroke.points.length < 2) return;
+    if (!stroke.points || stroke.points.length === 0) return;
 
     if (stroke.tool === 'eraser') {
-      // Sponge eraser marks (restores chalk slate)
-      ctx.strokeStyle = '#173a2b';
-      ctx.lineWidth = stroke.width || 36;
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.strokeStyle = 'rgba(0, 0, 0, 1)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 1)';
+      ctx.lineWidth = stroke.width || 44;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
-      for (let i = 1; i < stroke.points.length; i++) {
-        ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
-      }
-      ctx.stroke();
+      ctx.shadowBlur = 0;
     } else {
-      // Chalk stroke
+      ctx.globalCompositeOperation = 'source-over';
       ctx.strokeStyle = stroke.color || '#ffffff';
+      ctx.fillStyle = stroke.color || '#ffffff';
       ctx.lineWidth = stroke.width || 4;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.shadowColor = stroke.color || 'rgba(255, 255, 255, 0.6)';
       ctx.shadowBlur = 4;
+    }
+
+    if (stroke.points.length === 1) {
+      ctx.beginPath();
+      ctx.arc(stroke.points[0].x, stroke.points[0].y, (ctx.lineWidth || 4) / 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
       ctx.beginPath();
       ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
       for (let i = 1; i < stroke.points.length; i++) {
         ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
       }
       ctx.stroke();
-      ctx.shadowBlur = 0;
     }
   });
+  ctx.restore();
 }

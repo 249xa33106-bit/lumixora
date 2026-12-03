@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { 
   Video, Mic, Monitor, Sparkles, 
@@ -9,6 +10,7 @@ import {
   Send, X, Edit3, Sliders, Trash2
 } from 'lucide-react';
 import { luminaAudio } from '../../services/luminaAudioEngine';
+import { LuminaSessionClient } from '../../services/luminaRealtimeClient';
 import { analyzeDoubt, CURATED_KNOWLEDGE_BASE } from './LuminaKnowledgeEngine';
 import { renderChalkboardToCanvas } from './LuminaChalkboardEngine';
 import LuminaInteractiveSliders from './LuminaInteractiveSliders';
@@ -17,10 +19,12 @@ import {
   addChalkboardBrassLamps, 
   addWindowBlindsAndSunlight 
 } from './LuminaClassroomEnvironment';
+import { buildEducationalProp3D, detectPropTopic } from './LuminaEducationalProps3D';
 
 export default function LuminaReal3DScene({
   onStatusChange,
-  studentName = 'Scholar'
+  studentName = 'Scholar',
+  language = 'en'
 }) {
   const mountRef = useRef(null);
 
@@ -38,6 +42,7 @@ export default function LuminaReal3DScene({
   const chalkboardCanvasRef = useRef(null);
   const chalkboardTextureRef = useRef(null);
   const bonesRef = useRef({});
+  const propGroupRef = useRef(null);
 
   // Pedagogical State & Lecture Plan
   const [lecturePlan, setLecturePlan] = useState(() => analyzeDoubt('quadratic'));
@@ -95,6 +100,11 @@ export default function LuminaReal3DScene({
 
   const recognitionRef = useRef(null);
   const hasSpokenWelcomeRef = useRef(false);
+  const sessionClientRef = useRef(null);
+  if (!sessionClientRef.current) {
+    sessionClientRef.current = new LuminaSessionClient();
+  }
+  const [attachedImageB64, setAttachedImageB64] = useState(null);
 
   // Real-time Audio Spectrum Frequencies for UI visualizer
   const [frequencyData, setFrequencyData] = useState(() => new Array(20).fill(0.04));
@@ -127,81 +137,141 @@ export default function LuminaReal3DScene({
     luminaAudio.speak(
       text,
       () => setIsSpeaking(true),
-      () => setIsSpeaking(false)
+      () => setIsSpeaking(false),
+      language
     );
-  }, []);
+  }, [language]);
 
-  // ─── 2. PROGRESSIVE STROKE-BY-STROKE DOUBT SOLVER (CHATGPT-STYLE AI MENTOR) ───
-  const handleExplainDoubt = useCallback((queryText) => {
+  // ─── 2. REAL-TIME VERIFIED AI DOUBT SOLVER & ACTION ORCHESTRATOR ───
+  const handleExplainDoubt = useCallback(async (queryText, imageBase64 = null) => {
     if (!queryText || !queryText.trim()) return;
 
-    // Voice Barge-in: Stop any active speech immediately
+    // Barge-in: stop active speech, pending timelines, and in-flight requests immediately
     luminaAudio.bargeIn();
+    sessionClientRef.current.abortPending();
     setIsSpeaking(false);
     setShowDoubtDrawer(false);
 
-    // Step 1: ChatGPT-style analysis phase with head tilt
+    // Wipe old student eraser/chalk strokes so new lesson renders cleanly across full board
+    setStudentStrokes([]);
+    studentStrokesRef.current = [];
+    currentStrokeRef.current = null;
+
     setIsAnalyzing(true);
-    setSpokenText(`Analyzing your question: "${queryText}"... Synthesizing pedagogical proof.`);
+    setSpokenText(`Analyzing "${queryText}" on Lumina's chalkboard...`);
 
-    setTimeout(() => {
-      const plan = analyzeDoubt(queryText);
-      lecturePlanRef.current = plan;
-      setLecturePlan(plan);
-      setIsAnalyzing(false);
+    let plan;
+    let actionTimeline = null;
 
-      if (plan.diagramType === 'parabola' && plan.diagramData && plan.diagramData.a !== undefined) {
-        setSliderParams(plan.diagramData);
-        sliderParamsRef.current = plan.diagramData;
+    try {
+      const result = await sessionClientRef.current.ask({
+        query: queryText,
+        language,
+        imageBase64: imageBase64 || attachedImageB64,
+      });
+      setAttachedImageB64(null);
+      plan = result.lecturePlan;
+      actionTimeline = result.actionTimeline;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      // Local solver fallback
+      plan = analyzeDoubt(queryText);
+    }
+
+    lecturePlanRef.current = plan;
+    setLecturePlan(plan);
+    setIsAnalyzing(false);
+
+    // Update interactive 3D educational prop on the classroom desk to match the topic
+    if (sceneRef.current) {
+      if (propGroupRef.current) {
+        sceneRef.current.remove(propGroupRef.current);
       }
+      const nextProp = buildEducationalProp3D(detectPropTopic(`${queryText} ${plan.title || ''} ${plan.subject || ''}`));
+      propGroupRef.current = nextProp;
+      sceneRef.current.add(nextProp);
+    }
 
-      // Step 2: Turn to board and begin writing with chalk
+    if (plan.diagramType === 'parabola' && plan.diagramData && plan.diagramData.a !== undefined) {
+      setSliderParams(plan.diagramData);
+      sliderParamsRef.current = plan.diagramData;
+    }
+
+    const executeAction = (step) => {
+      const char = characterRef.current;
+      switch (step.action) {
+        case 'WALK_TO_TARGET':
+          setActiveActionName('walk');
+          if (char && step.params?.target === 'chalkboard') {
+            char.position.z = -0.45;
+          } else if (char) {
+            char.position.set(-0.35, 0, 0);
+          }
+          break;
+        case 'TURN':
+          if (char) {
+            char.rotation.y = step.params?.facing === 'chalkboard' ? Math.PI * 0.72 : 0.15;
+          }
+          break;
+        case 'WRITE_EQUATION': {
+          const stg = step.params?.stage || 1;
+          setIsWriting(true);
+          setActiveActionName('write');
+          setProgressiveStage(stg);
+          updateChalkboard(stg, plan);
+          luminaAudio.playChalkSound(0.5);
+          break;
+        }
+        case 'DRAW_DIAGRAM':
+        case 'PLOT_GRAPH':
+          setIsWriting(true);
+          setActiveActionName('write');
+          setProgressiveStage(5);
+          updateChalkboard(5, plan);
+          luminaAudio.playChalkSound(0.5);
+          break;
+        case 'POINT':
+          setIsWriting(false);
+          setActiveActionName('point');
+          break;
+        case 'LOOK_AT_STUDENT':
+          setIsWriting(false);
+          if (char) char.rotation.y = 0.15;
+          break;
+        case 'DANCE':
+          setIsWriting(false);
+          setActiveActionName('dance');
+          luminaAudio.playDanceBeat(1);
+          break;
+        case 'SING':
+          setIsWriting(false);
+          setActiveActionName('teach');
+          luminaAudio.playNote('Sa', 0.6);
+          break;
+        case 'SPEAK':
+          setIsWriting(false);
+          luminaAudio.playAttentionChime();
+          speakAloud(step.params?.text || plan.spokenExplanation);
+          break;
+        default:
+          break;
+      }
+    };
+
+    if (Array.isArray(actionTimeline) && actionTimeline.length > 0) {
+      sessionClientRef.current.runTimeline(actionTimeline, executeAction);
+    } else {
       setIsWriting(true);
       setActiveActionName('write');
-
-      // Stage 1: Title & Subject (at 0.3s)
-      setProgressiveStage(1);
-      updateChalkboard(1, plan);
-      luminaAudio.playChalkSound(0.5);
-
-      // Stage 2: Primary formula (at 0.9s)
-      setTimeout(() => {
-        setProgressiveStage(2);
-        updateChalkboard(2, plan);
-        luminaAudio.playChalkSound(0.6);
-      }, 900);
-
-      // Stage 3: Step-by-step derivation lines (at 1.7s)
-      setTimeout(() => {
-        setProgressiveStage(3);
-        updateChalkboard(3, plan);
-        luminaAudio.playChalkSound(0.7);
-      }, 1700);
-
-      // Stage 4: Boxed conclusion (at 2.5s)
-      setTimeout(() => {
-        setProgressiveStage(4);
-        updateChalkboard(4, plan);
-        luminaAudio.playChalkSound(0.6);
-      }, 2500);
-
-      // Stage 5: Diagram / curve traces (at 3.2s)
-      setTimeout(() => {
-        setProgressiveStage(5);
-        updateChalkboard(5, plan);
-        luminaAudio.playChalkSound(0.5);
-      }, 3200);
-
-      // Step 3: Finished writing -> attention chime -> turn to student & point -> speak full explanation!
+      setProgressiveStage(5);
+      updateChalkboard(5, plan);
       setTimeout(() => {
         setIsWriting(false);
-        luminaAudio.playAttentionChime();
         setActiveActionName('point');
         speakAloud(plan.spokenExplanation);
-      }, 4000);
-
-    }, 600);
-  }, [updateChalkboard, speakAloud]);
+      }, 900);
+    }
+  }, [updateChalkboard, speakAloud, language, attachedImageB64]);
 
   // ─── 3. PARAMETRIC SLIDER CHANGE HANDLER (DYNAMIC PARABOLA & DISCRIMINANT) ───
   const handleSliderChange = useCallback((newParams) => {
@@ -239,9 +309,17 @@ export default function LuminaReal3DScene({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.12;
     rendererRef.current = renderer;
     mount.appendChild(renderer.domElement);
+
+    // Physically Based Environment IBL (Realistic skin, hair, fabric & floor reflections)
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    scene.environment = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+    scene.environmentIntensity = 0.65;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
 
     // B. Smooth OrbitControls (360° inspection)
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -619,6 +697,9 @@ export default function LuminaReal3DScene({
                     if (track.name.startsWith('Bip01_Head.')) track.name = track.name.replace('Bip01_Head.', 'Head.');
                     if (track.name.endsWith('.position')) return false;
                     if (track.name.includes('Pelvis')) return false;
+                    if (key === 'idle' && (track.name.includes('UpperArm') || track.name.includes('Forearm') || track.name.includes('Clavicle') || track.name.includes('Hand'))) {
+                      return false;
+                    }
                     return true;
                   });
 
@@ -717,60 +798,58 @@ export default function LuminaReal3DScene({
         bones['Bip01_R_Clavicle'].rotation.z = -breathInhale * 0.012;
       }
 
-      // ── 3. PROCEDURAL ARM KINESICS & CONVERSATIONAL BEAT GESTURES ──
-      if (bones['Bip01_L_UpperArm'] && bones['Bip01_R_UpperArm']) {
+      // ── 3. PROCEDURAL ARM KINESICS (QUATERNION-EXACT WORLD-SPACE SOLVER) ──
+      const lArm = bones['Bip01_L_UpperArm'];
+      const rArm = bones['Bip01_R_UpperArm'];
+      const lForearm = bones['Bip01_L_Forearm'];
+      const rForearm = bones['Bip01_R_Forearm'];
+
+      const aimUpperArmWorld = (armBone, forearmBone, worldDir, slerpAlpha = 0.15) => {
+        if (!armBone || !armBone.parent || !forearmBone) return;
+        armBone.parent.updateWorldMatrix(true, false);
+        const invParentQ = new THREE.Quaternion();
+        armBone.parent.getWorldQuaternion(invParentQ).invert();
+        const desiredLocalDir = worldDir.clone().normalize().applyQuaternion(invParentQ).normalize();
+        const boneAxisLocal = forearmBone.position.clone().normalize();
+        if (boneAxisLocal.lengthSq() < 0.0001) return;
+        const targetQ = new THREE.Quaternion().setFromUnitVectors(boneAxisLocal, desiredLocalDir);
+        armBone.quaternion.slerp(targetQ, slerpAlpha);
+      };
+
+      if (lArm && rArm) {
         if (currentAction === 'idle') {
           if (char) char.rotation.y = THREE.MathUtils.lerp(char.rotation.y, 0.15, 0.06);
 
-          // Conversational beat gestures while speaking
-          const beatL = currentlySpeaking ? Math.sin(elapsedTime * 4.2) * 0.08 : 0;
-          const beatR = currentlySpeaking ? Math.cos(elapsedTime * 3.6) * 0.08 : 0;
+          const speakLiftL = currentlySpeaking ? Math.sin(elapsedTime * 4.2) * 0.07 : 0;
+          const speakLiftR = currentlySpeaking ? Math.cos(elapsedTime * 3.6) * 0.07 : 0;
 
-          // Natural human teacher rest stance: both arms hanging gracefully along sides
-          bones['Bip01_L_UpperArm'].rotation.x = THREE.MathUtils.lerp(bones['Bip01_L_UpperArm'].rotation.x, 2.0 + beatL, 0.08);
-          bones['Bip01_L_UpperArm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_L_UpperArm'].rotation.y, 2.0, 0.08);
-          bones['Bip01_L_UpperArm'].rotation.z = THREE.MathUtils.lerp(bones['Bip01_L_UpperArm'].rotation.z, -2.0 + beatL * 0.4, 0.08);
+          // Natural relaxed standing arms hanging cleanly along sides (never crossing chest)
+          aimUpperArmWorld(lArm, lForearm, new THREE.Vector3(0.24, -0.96, 0.12 + speakLiftL));
+          aimUpperArmWorld(rArm, rForearm, new THREE.Vector3(-0.24, -0.96, 0.12 + speakLiftR));
 
-          bones['Bip01_R_UpperArm'].rotation.x = THREE.MathUtils.lerp(bones['Bip01_R_UpperArm'].rotation.x, 2.0 + beatR, 0.08);
-          bones['Bip01_R_UpperArm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_R_UpperArm'].rotation.y, -2.0, 0.08);
-          bones['Bip01_R_UpperArm'].rotation.z = THREE.MathUtils.lerp(bones['Bip01_R_UpperArm'].rotation.z, 2.0 - beatR * 0.4, 0.08);
-
-          if (bones['Bip01_L_Forearm']) bones['Bip01_L_Forearm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_L_Forearm'].rotation.y, 0.2, 0.08);
-          if (bones['Bip01_R_Forearm']) bones['Bip01_R_Forearm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_R_Forearm'].rotation.y, -0.2, 0.08);
+          if (lForearm) lForearm.rotation.set(0, 0, currentlySpeaking ? 0.25 + speakLiftL : 0.12);
+          if (rForearm) rForearm.rotation.set(0, 0, currentlySpeaking ? -0.25 - speakLiftR : -0.12);
 
         } else if (currentAction === 'point') {
           if (char) char.rotation.y = THREE.MathUtils.lerp(char.rotation.y, 0.25, 0.06);
+          const pointWiggle = currentlySpeaking ? Math.sin(elapsedTime * 2.8) * 0.04 : 0;
 
-          // Raise left arm toward chalkboard equation and diagram
-          const pointWiggle = currentlySpeaking ? Math.sin(elapsedTime * 2.8) * 0.03 : 0;
-          bones['Bip01_L_UpperArm'].rotation.x = THREE.MathUtils.lerp(bones['Bip01_L_UpperArm'].rotation.x, 0.4 + pointWiggle, 0.1);
-          bones['Bip01_L_UpperArm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_L_UpperArm'].rotation.y, 0.7, 0.1);
-          bones['Bip01_L_UpperArm'].rotation.z = THREE.MathUtils.lerp(bones['Bip01_L_UpperArm'].rotation.z, -1.35, 0.1);
-          if (bones['Bip01_L_Forearm']) bones['Bip01_L_Forearm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_L_Forearm'].rotation.y, -0.4, 0.1);
-
-          // Right arm resting naturally along side
-          bones['Bip01_R_UpperArm'].rotation.x = THREE.MathUtils.lerp(bones['Bip01_R_UpperArm'].rotation.x, 2.0, 0.08);
-          bones['Bip01_R_UpperArm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_R_UpperArm'].rotation.y, -2.0, 0.08);
-          bones['Bip01_R_UpperArm'].rotation.z = THREE.MathUtils.lerp(bones['Bip01_R_UpperArm'].rotation.z, 2.0, 0.08);
-          if (bones['Bip01_R_Forearm']) bones['Bip01_R_Forearm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_R_Forearm'].rotation.y, -0.2, 0.08);
+          // Left arm raised toward chalkboard; right arm relaxed at side
+          aimUpperArmWorld(lArm, lForearm, new THREE.Vector3(0.55, -0.15 + pointWiggle, -0.82), 0.12);
+          aimUpperArmWorld(rArm, rForearm, new THREE.Vector3(-0.24, -0.96, 0.12), 0.12);
+          if (lForearm) lForearm.rotation.set(0, 0, 0.1);
+          if (rForearm) rForearm.rotation.set(0, 0, -0.12);
 
         } else if (currentAction === 'write') {
           if (char) char.rotation.y = THREE.MathUtils.lerp(char.rotation.y, -0.55, 0.08);
+          const writeOsc = Math.sin(elapsedTime * 12) * 0.08;
+          const writeOscY = Math.cos(elapsedTime * 10) * 0.06;
 
-          // Realistic oscillating chalk strokes with right arm
-          const writeOsc = Math.sin(elapsedTime * 12) * 0.06;
-          const writeOscY = Math.cos(elapsedTime * 10) * 0.04;
-
-          bones['Bip01_R_UpperArm'].rotation.x = THREE.MathUtils.lerp(bones['Bip01_R_UpperArm'].rotation.x, 1.1 + writeOscY, 0.1);
-          bones['Bip01_R_UpperArm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_R_UpperArm'].rotation.y, -0.65, 0.1);
-          bones['Bip01_R_UpperArm'].rotation.z = THREE.MathUtils.lerp(bones['Bip01_R_UpperArm'].rotation.z, 0.25 + writeOsc, 0.1);
-          if (bones['Bip01_R_Forearm']) bones['Bip01_R_Forearm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_R_Forearm'].rotation.y, 0.65 + writeOsc, 0.1);
-
-          // Left arm hanging naturally at side while writing
-          bones['Bip01_L_UpperArm'].rotation.x = THREE.MathUtils.lerp(bones['Bip01_L_UpperArm'].rotation.x, 2.0, 0.08);
-          bones['Bip01_L_UpperArm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_L_UpperArm'].rotation.y, 2.0, 0.08);
-          bones['Bip01_L_UpperArm'].rotation.z = THREE.MathUtils.lerp(bones['Bip01_L_UpperArm'].rotation.z, -2.0, 0.08);
-          if (bones['Bip01_L_Forearm']) bones['Bip01_L_Forearm'].rotation.y = THREE.MathUtils.lerp(bones['Bip01_L_Forearm'].rotation.y, 0.2, 0.08);
+          // Right arm writing on chalkboard; left arm relaxed at side
+          aimUpperArmWorld(rArm, rForearm, new THREE.Vector3(-0.35 + writeOsc, 0.15 + writeOscY, -0.92), 0.15);
+          aimUpperArmWorld(lArm, lForearm, new THREE.Vector3(0.24, -0.96, 0.12), 0.12);
+          if (rForearm) rForearm.rotation.set(0, 0, -0.35 + writeOsc);
+          if (lForearm) lForearm.rotation.set(0, 0, 0.12);
         }
       }
 
@@ -894,18 +973,19 @@ export default function LuminaReal3DScene({
           }
         }
 
-        // D. Multi-Phoneme Co-Articulated Lip-Sync
+        // D. Real-Time Audio-Amplitude Synchronized Lip-Sync
         if (currentlySpeaking) {
+          const realAmp = luminaAudio.getAmplitude();
           const spkTime = elapsedTime * 13;
-          const jawMod = (Math.sin(spkTime) + 1) * 0.38;
+          const jawMod = realAmp > 0.02 ? Math.min(0.85, realAmp * 1.15) : (Math.sin(spkTime) + 1) * 0.32;
           const vowelMod = Math.cos(spkTime * 0.7);
 
           if (dict['jawOpen'] !== undefined) infl[dict['jawOpen']] = jawMod;
           if (dict['viseme_aa'] !== undefined) infl[dict['viseme_aa']] = jawMod * 0.75;
-          if (dict['viseme_O'] !== undefined) infl[dict['viseme_O']] = Math.max(0, Math.sin(spkTime * 0.8) * 0.35);
-          if (dict['viseme_E'] !== undefined) infl[dict['viseme_E']] = Math.max(0, (vowelMod + 1) * 0.25);
-          if (dict['viseme_I'] !== undefined) infl[dict['viseme_I']] = Math.max(0, Math.cos(spkTime * 1.1) * 0.22);
-          if (dict['viseme_PP'] !== undefined) infl[dict['viseme_PP']] = Math.max(0, Math.sin(spkTime * 1.8) * 0.18);
+          if (dict['viseme_O'] !== undefined) infl[dict['viseme_O']] = Math.max(0, Math.sin(spkTime * 0.8) * (realAmp > 0.02 ? realAmp * 0.6 : 0.35));
+          if (dict['viseme_E'] !== undefined) infl[dict['viseme_E']] = Math.max(0, (vowelMod + 1) * 0.22);
+          if (dict['viseme_I'] !== undefined) infl[dict['viseme_I']] = Math.max(0, Math.cos(spkTime * 1.1) * 0.2);
+          if (dict['viseme_PP'] !== undefined) infl[dict['viseme_PP']] = Math.max(0, Math.sin(spkTime * 1.8) * 0.16);
         } else {
           if (dict['jawOpen'] !== undefined) infl[dict['jawOpen']] = 0.04;
           if (dict['viseme_aa'] !== undefined) infl[dict['viseme_aa']] = 0;
@@ -921,6 +1001,15 @@ export default function LuminaReal3DScene({
       if (spectrumTimer > 0.05) {
         spectrumTimer = 0;
         setFrequencyData(luminaAudio.getFrequencyData(20));
+      }
+
+      // Animate interactive 3D educational prop on the desk
+      if (propGroupRef.current) {
+        propGroupRef.current.children.forEach((child) => {
+          if (child.userData?.speed) {
+            child.rotation.y += delta * child.userData.speed;
+          }
+        });
       }
 
       controls.update();
@@ -972,6 +1061,13 @@ export default function LuminaReal3DScene({
     return null;
   };
 
+  // Sync OrbitControls enabled state with studentMode (disable camera orbit in Chalk/Eraser modes)
+  useEffect(() => {
+    if (controlsRef.current) {
+      controlsRef.current.enabled = studentMode === 'view';
+    }
+  }, [studentMode]);
+
   const handlePointerDown = (e) => {
     if (studentModeRef.current === 'view') return;
     const coords = getChalkboardCoordinates(e.clientX, e.clientY);
@@ -982,10 +1078,12 @@ export default function LuminaReal3DScene({
       const newStroke = {
         tool: studentModeRef.current,
         color: chalkColorRef.current,
-        width: studentModeRef.current === 'eraser' ? 40 : 4,
+        width: studentModeRef.current === 'eraser' ? 44 : 4,
         points: [coords]
       };
       currentStrokeRef.current = newStroke;
+      const strokesToRender = [...studentStrokesRef.current, newStroke];
+      updateChalkboard(progressiveStageRef.current || 5, lecturePlanRef.current, strokesToRender, sliderParamsRef.current);
       luminaAudio.playChalkSound(0.06);
     }
   };
@@ -997,7 +1095,7 @@ export default function LuminaReal3DScene({
       currentStrokeRef.current.points.push(coords);
       // Redraw student strokes live
       const strokesToRender = [...studentStrokesRef.current, currentStrokeRef.current];
-      updateChalkboard(5, lecturePlanRef.current, strokesToRender, sliderParamsRef.current);
+      updateChalkboard(progressiveStageRef.current || 5, lecturePlanRef.current, strokesToRender, sliderParamsRef.current);
     }
   };
 
@@ -1008,15 +1106,15 @@ export default function LuminaReal3DScene({
       setStudentStrokes(completedStrokes);
       studentStrokesRef.current = completedStrokes;
       currentStrokeRef.current = null;
-      if (controlsRef.current) controlsRef.current.enabled = true;
-      updateChalkboard(5, lecturePlanRef.current, completedStrokes, sliderParamsRef.current);
+      if (controlsRef.current) controlsRef.current.enabled = studentModeRef.current === 'view';
+      updateChalkboard(progressiveStageRef.current || 5, lecturePlanRef.current, completedStrokes, sliderParamsRef.current);
     }
   };
 
   const handleClearStudentStrokes = () => {
     setStudentStrokes([]);
     studentStrokesRef.current = [];
-    updateChalkboard(5, lecturePlanRef.current, [], sliderParamsRef.current);
+    updateChalkboard(progressiveStageRef.current || 5, lecturePlanRef.current, [], sliderParamsRef.current);
   };
 
   // ─── 6. PHYSICAL SKELETAL TRANSITIONS ───
@@ -1084,41 +1182,50 @@ export default function LuminaReal3DScene({
     speakAloud("Standing center-stage, ready for your next question!");
   };
 
-  // ─── 8. INTERACTIVE VOICE INPUT (WITH INSTANT VOICE BARGE-IN) ───
-  const handleToggleVoiceInput = () => {
+  // ─── 8. INTERACTIVE VOICE INPUT (WITH WEBRTC VAD & INSTANT BARGE-IN) ───
+  const handleToggleVoiceInput = async () => {
     // Voice Barge-in: If Lumina is speaking, interrupt immediately!
     if (isSpeaking) {
       luminaAudio.bargeIn();
+      sessionClientRef.current.abortPending();
       setIsSpeaking(false);
     }
 
     if (isListening) {
-      if (recognitionRef.current) {
-        recognitionRef.current.stop();
+      if (typeof recognitionRef.current === 'function') {
+        recognitionRef.current();
         recognitionRef.current = null;
       }
       setIsListening(false);
-      speakAloud("I've paused listening. Click the mic anytime to ask your doubt!");
+      setSpokenText("Listening paused. Click the mic anytime to speak.");
       return;
     }
 
     setIsListening(true);
-    setSpokenText("Listening to your voice... Ask any doubt across mathematics, physics, algorithms, or science!");
+    setSpokenText("Listening via echo-cancelled mic... Speak your question anytime.");
 
-    const rec = luminaAudio.startListening(
-      (transcript) => {
+    const langMap = { en: 'en-IN', te: 'te-IN', hi: 'hi-IN' };
+    const stopFn = await luminaAudio.startListening({
+      language: langMap[language] || 'en-IN',
+      onTranscript: (transcript) => {
         setIsListening(false);
+        if (typeof recognitionRef.current === 'function') {
+          recognitionRef.current();
+          recognitionRef.current = null;
+        }
         handleExplainDoubt(transcript);
       },
-      () => {
-        setIsListening(false);
+      onVoiceActivity: () => {
+        if (isSpeaking) setIsSpeaking(false);
       },
-      (_err) => {
+      onError: (msg) => {
         setIsListening(false);
-        speakAloud("I'm listening! Feel free to ask about quadratics, Newton's laws, or quicksort!");
-      }
-    );
-    recognitionRef.current = rec;
+        if (msg) {
+          setSpokenText(`Voice input unavailable (${msg}). Use "Ask Any Doubt & Write" to type your question anytime!`);
+        }
+      },
+    });
+    recognitionRef.current = stopFn;
   };
 
   // Browser Audio Unlock
@@ -1142,6 +1249,8 @@ export default function LuminaReal3DScene({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerLeave={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         className={`w-full h-full absolute inset-0 ${
           studentMode === 'chalk' 
             ? 'cursor-crosshair' 
@@ -1505,10 +1614,28 @@ export default function LuminaReal3DScene({
                   type="text"
                   value={doubtQuery}
                   onChange={(e) => setDoubtQuery(e.target.value)}
-                  placeholder="Ask anything (e.g. 'Newton second law', 'Quicksort', 'Euler identity', 'Ohm law')..."
+                  placeholder="Ask anything (e.g. 'A+B=4, A+2B=8', 'Why is the sky blue?', 'print(sum(range(1,11)))')..."
                   className="w-full px-4 py-3 rounded-2xl bg-white/5 border border-white/15 focus:border-purple-400 focus:outline-none text-sm text-white placeholder-gray-400 transition-all font-sans"
                 />
               </div>
+              <label
+                className="px-3.5 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-gray-200 text-xs font-semibold flex items-center cursor-pointer border border-white/15"
+                title="Attach math problem or diagram image"
+              >
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => setAttachedImageB64(reader.result);
+                    reader.readAsDataURL(file);
+                  }}
+                />
+                <span>{attachedImageB64 ? '✓ Image' : '📷 Image'}</span>
+              </label>
               <button
                 type="submit"
                 className="px-5 py-3 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-2 cursor-pointer shadow-lg shadow-purple-600/30 transition-all hover:scale-105 active:scale-95"

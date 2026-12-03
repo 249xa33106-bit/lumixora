@@ -33,13 +33,22 @@ class LuminaAudioEngine {
     }
   }
 
-  getBestVoice() {
+  getBestVoice(language = 'en') {
     if (!this.voices || this.voices.length === 0) {
       if (typeof window !== 'undefined' && window.speechSynthesis) {
         this.voices = window.speechSynthesis.getVoices();
       }
     }
     if (!this.voices || this.voices.length === 0) return null;
+
+    if (language === 'te') {
+      const teVoice = this.voices.find(v => v.lang.toLowerCase().startsWith('te'));
+      if (teVoice) return teVoice;
+    }
+    if (language === 'hi') {
+      const hiVoice = this.voices.find(v => v.lang.toLowerCase().startsWith('hi'));
+      if (hiVoice) return hiVoice;
+    }
 
     // Prefer high quality natural female voices (English / Indian English / US / UK)
     const preferredNames = [
@@ -78,50 +87,90 @@ class LuminaAudioEngine {
   }
 
   /**
-   * Speak aloud using natural SpeechSynthesis with math phonetic conversion
+   * Speak aloud using Neural Gemini TTS (/lumina-api/tts when local server active)
+   * with immediate browser SpeechSynthesis fallback. Prevents overlapping speech.
    */
-  speak(text, onStart, onEnd) {
-    if (typeof window === 'undefined') return;
+  async speak(text, onStart, onEnd, language = 'en') {
+    if (typeof window === 'undefined' || !text) return;
     this.init();
+    this.stopSpeech();
+
+    this.ttsAbort = new AbortController();
+
+    // 1. Try Neural Female Voice ONLY when local FastAPI server is running
+    const isLocalHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    if (isLocalHost) {
+      try {
+        const res = await fetch('/lumina-api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: this.ttsAbort.signal,
+          body: JSON.stringify({ text: text.slice(0, 1200), voice: 'Aoede' }),
+        });
+
+        const ctype = res.headers.get('content-type') || '';
+        if (res.ok && ctype.includes('audio') && this.ctx) {
+          const arrayBuf = await res.arrayBuffer();
+          if (this.ttsAbort?.signal?.aborted) return;
+
+          const audioBuf = await this.ctx.decodeAudioData(arrayBuf);
+          if (this.ttsAbort?.signal?.aborted) return;
+
+          const source = this.ctx.createBufferSource();
+          source.buffer = audioBuf;
+          source.connect(this.analyser || this.ctx.destination);
+          this.activeSource = source;
+          this.isPlayingNeural = true;
+
+          source.onended = () => {
+            this.isPlayingNeural = false;
+            if (this.activeSource === source) this.activeSource = null;
+            if (onEnd) onEnd();
+          };
+
+          if (onStart) onStart();
+          source.start(0);
+          return;
+        }
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+        // Fall through to browser SpeechSynthesis
+      }
+    }
 
     if (!window.speechSynthesis) {
-      console.warn('Speech synthesis not supported in this browser.');
       if (onStart) onStart();
-      setTimeout(() => { if (onEnd) onEnd(); }, 3000);
+      setTimeout(() => { if (onEnd) onEnd(); }, 2500);
       return;
     }
 
-    // Cancel any previous utterance to avoid queuing delays
     window.speechSynthesis.cancel();
     if (window.speechSynthesis.paused) {
       window.speechSynthesis.resume();
     }
 
-    // Phonetic normalization for mathematical formula readability
-    const spoken = text
+    const spoken = String(text)
       .replace(/ax² \+ bx \+ c = 0/gi, 'a x squared, plus b x, plus c, equals zero')
-      .replace(/x = -b ± √\(b² - 4ac\) \/ 2a/gi, 'x equals negative b, plus or minus the square root of b squared minus 4 a c, all over 2 a')
-      .replace(/x = \(-b ± √\(b² - 4ac\)\)\/2a/gi, 'x equals negative b, plus or minus the square root of b squared minus 4 a c, all over 2 a')
-      .replace(/Δ = b² - 4ac/gi, 'the discriminant delta equals b squared minus 4 a c')
-      .replace(/b² - 4ac/gi, 'b squared minus 4 a c')
-      .replace(/a ≠ 0/gi, 'a is not equal to zero')
-      .replace(/ax²/gi, 'a x squared')
-      .replace(/bx/gi, 'b x')
       .replace(/±/g, 'plus or minus ')
       .replace(/√/g, 'square root of ')
       .replace(/²/g, ' squared ')
-      .replace(/Δ/g, 'delta ');
+      .replace(/Δ/g, 'delta ')
+      .replace(/[•✦⟶⟹]/g, ' ')
+      .replace(/[*_`#]/g, '');
 
     const utterance = new SpeechSynthesisUtterance(spoken);
     this.currentUtterance = utterance;
-    const voice = this.getBestVoice();
+    const voice = this.getBestVoice(language);
     if (voice) {
       utterance.voice = voice;
       utterance.lang = voice.lang;
+    } else if (language === 'te') {
+      utterance.lang = 'te-IN';
+    } else if (language === 'hi') {
+      utterance.lang = 'hi-IN';
     }
-
-    utterance.pitch = 1.05; // Pleasant, warm female pitch
-    utterance.rate = 0.98;  // Natural, articulate teaching pace
+    utterance.pitch = 1.05;
+    utterance.rate = 0.98;
     utterance.volume = 1.0;
 
     let hasStarted = false;
@@ -129,19 +178,10 @@ class LuminaAudioEngine {
       hasStarted = true;
       if (onStart) onStart();
     };
-
-    utterance.onend = () => {
-      if (onEnd) onEnd();
-    };
-
-    utterance.onerror = (e) => {
-      console.warn('SpeechSynthesis error:', e);
-      if (onEnd) onEnd();
-    };
+    utterance.onend = () => { if (onEnd) onEnd(); };
+    utterance.onerror = () => { if (onEnd) onEnd(); };
 
     window.speechSynthesis.speak(utterance);
-
-    // Chrome/Safari safety: ensure onstart callback activates lip-sync
     setTimeout(() => {
       if (!hasStarted && window.speechSynthesis.speaking && onStart) {
         onStart();
@@ -166,6 +206,18 @@ class LuminaAudioEngine {
   }
 
   stopSpeech() {
+    if (this.ttsAbort) {
+      this.ttsAbort.abort();
+      this.ttsAbort = null;
+    }
+    if (this.activeSource) {
+      try {
+        this.activeSource.onended = null;
+        this.activeSource.stop();
+      } catch {}
+      this.activeSource = null;
+    }
+    this.isPlayingNeural = false;
     if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.cancel();
       this.currentUtterance = null;
@@ -175,11 +227,116 @@ class LuminaAudioEngine {
     }
   }
 
+  getAmplitude() {
+    if (this.analyser && this.isPlayingNeural && this.ctx?.state === 'running') {
+      const data = new Uint8Array(this.analyser.frequencyBinCount);
+      this.analyser.getByteFrequencyData(data);
+      const sum = data.reduce((a, b) => a + b, 0);
+      return Math.min(1, sum / (data.length * 140));
+    }
+    return 0;
+  }
+
   /**
    * Barge-in interruption handler: stops current speech and notifies listeners
    */
   bargeIn() {
     this.stopSpeech();
+  }
+
+  /**
+   * Start real-time microphone listening with WebRTC echo cancellation,
+   * noise suppression, Voice Activity Detection (VAD) for barge-in,
+   * and Web SpeechRecognition for live transcription (en-IN / te-IN / hi-IN).
+   */
+  async startListening({ language = 'en-IN', onTranscript, onVoiceActivity, onError } = {}) {
+    if (typeof window === 'undefined') return () => {};
+    this.init();
+
+    let stopped = false;
+    let micStream = null;
+    let vadRaf = null;
+    let recognition = null;
+
+    // 1. WebRTC Echo-Cancelled Mic Stream + Real-Time VAD
+    try {
+      if (navigator.mediaDevices?.getUserMedia) {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+
+        if (this.ctx) {
+          const src = this.ctx.createMediaStreamSource(micStream);
+          const vadAnalyser = this.ctx.createAnalyser();
+          vadAnalyser.fftSize = 256;
+          src.connect(vadAnalyser);
+
+          const data = new Uint8Array(vadAnalyser.frequencyBinCount);
+          const checkVad = () => {
+            if (stopped) return;
+            vadAnalyser.getByteFrequencyData(data);
+            const avg = data.reduce((acc, v) => acc + v, 0) / (data.length || 1);
+            if (avg > 28) {
+              // Real user speech detected -> trigger immediate barge-in if Lumina is speaking
+              if (window.speechSynthesis?.speaking) {
+                this.bargeIn();
+              }
+              if (onVoiceActivity) onVoiceActivity(avg / 255);
+            }
+            vadRaf = requestAnimationFrame(checkVad);
+          };
+          vadRaf = requestAnimationFrame(checkVad);
+        }
+      }
+    } catch (err) {
+      if (onError) onError(err?.message || 'Microphone permission denied');
+    }
+
+    // 2. Live SpeechRecognition
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      recognition = new SpeechRec();
+      recognition.lang = language;
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onresult = (event) => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const result = event.results[i];
+          const text = result[0]?.transcript?.trim();
+          if (text && result.isFinal && onTranscript) {
+            onTranscript(text);
+          }
+        }
+      };
+
+      recognition.onerror = (e) => {
+        if (e.error !== 'no-speech' && e.error !== 'aborted' && onError) {
+          onError(`Speech recognition error: ${e.error}`);
+        }
+      };
+
+      try {
+        recognition.start();
+      } catch {
+        // Ignore duplicate start
+      }
+    }
+
+    return () => {
+      stopped = true;
+      if (vadRaf) cancelAnimationFrame(vadRaf);
+      if (recognition) {
+        try { recognition.stop(); } catch {}
+      }
+      if (micStream) {
+        micStream.getTracks().forEach((t) => t.stop());
+      }
+    };
   }
 
   /**
