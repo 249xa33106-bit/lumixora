@@ -175,7 +175,13 @@ export function buildDeliverableDocxBytes(docData, accentHex = '#0E847B', darkHe
 
     xmlSectionHeading('02', 'TASK OBJECTIVE & EXECUTIVE SUMMARY', hAccent),
     xmlPara('Assigned Scope & Objective:', { bold: true, size: 20, color: '0F172A', before: 60, after: 30 }),
-    xmlPara(docData.problemStatement || '', { size: 20, color: '334155', before: 0, after: 80 }),
+    xmlPara(docData.problemStatement || '', { size: 20, color: '334155', before: 0, after: 60 }),
+    ...(docData.deliverablesExpected
+      ? [
+          xmlPara('Deliverable Expected:', { bold: true, size: 19, color: '0F172A', before: 20, after: 20 }),
+          xmlPara(docData.deliverablesExpected, { size: 19, color: '334155', before: 0, after: 70 }),
+        ]
+      : []),
     xmlPara('Executive Summary of Work Delivered:', { bold: true, size: 20, color: '0F172A', before: 40, after: 30 }),
     xmlPara(docData.executiveSummary || '', { size: 20, color: '334155', before: 0, after: 80 }),
 
@@ -188,9 +194,15 @@ export function buildDeliverableDocxBytes(docData, accentHex = '#0E847B', darkHe
       ['Findings / Edge Cases', docData.blockersNotes || ''],
     ], [2800, 6800], true, hAccent),
 
-    xmlSectionHeading('04', 'VERIFICATION LEDGER & DELIVERABLE METRICS', hAccent),
+    xmlSectionHeading('04', String(docData.section3Title || 'VERIFICATION LEDGER & DELIVERABLE METRICS').toUpperCase(), hAccent),
     xmlTable([
-      ['#', 'Item / Test Scenario', 'Expected Criteria', 'Observed Output / Evidence', 'Status'],
+      [
+        '#',
+        (docData.tableHeaders && docData.tableHeaders[0]) || 'Item / Test Scenario',
+        (docData.tableHeaders && docData.tableHeaders[1]) || 'Expected Criteria',
+        (docData.tableHeaders && docData.tableHeaders[2]) || 'Observed Output / Evidence',
+        (docData.tableHeaders && docData.tableHeaders[3]) || 'Status',
+      ],
       ...(docData.ledgerRows || []).map((r, i) => [
         String(i + 1).padStart(2, '0'),
         r.item || '',
@@ -198,7 +210,7 @@ export function buildDeliverableDocxBytes(docData, accentHex = '#0E847B', darkHe
         r.observed || '',
         r.status || 'Pass'
       ])
-    ], [600, 2600, 2200, 2900, 1300], true, hAccent),
+    ], [600, 2400, 2400, 2900, 1300], true, hAccent),
   ];
 
   if (Array.isArray(docData.keyFindings) && docData.keyFindings.length > 0) {

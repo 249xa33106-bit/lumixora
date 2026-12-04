@@ -98,6 +98,8 @@ const TRACK_STARTERS = {
 };
 
 function deriveTaskTailoredFields(task, starter, fallbackWeek, blank = false) {
+  const defaultHeaders = ['Module / Focus Area', 'Expected Criteria', 'Observed Output & Evidence', 'Status'];
+
   if (!task || !task.title) {
     return {
       sprintWeek: fallbackWeek || 'Week 01',
@@ -109,6 +111,8 @@ function deriveTaskTailoredFields(task, starter, fallbackWeek, blank = false) {
       executiveSummary: blank ? '[Summarize the concrete work you built, tested, researched, or produced in this sprint]' : starter.executiveSummary,
       executionSteps: blank ? '1. [Step one executed...]\n2. [Step two executed...]\n3. [Verification & documentation completed...]' : starter.executionSteps,
       blockersNotes: blank ? '[Note any bugs, edge cases, constraints, or user feedback observed]' : starter.blockersNotes,
+      section3Title: 'Verification Matrix & Observed Results',
+      tableHeaders: defaultHeaders,
       ledgerRows: blank
         ? [
             { id: 'b1', item: '[Deliverable / Test Case 01]', expected: '[Target / Expected Outcome]', observed: '[Observed Result / Metric]', status: 'Pass' },
@@ -123,71 +127,151 @@ function deriveTaskTailoredFields(task, starter, fallbackWeek, blank = false) {
 
   const taskTitle = String(task.title).trim();
   const sprintWeek = task.week || task.sprint || fallbackWeek || 'Week 01';
-  const deliverables = String(task.deliverables || task.submissionRequirements || task.deliverable || 'Verified Deliverable PDF Report (Google Drive Link)').trim();
+  const rawDeliv = String(
+    task.deliverables || task.submissionRequirements || task.deliverable || 'Verified Deliverable PDF Report (Google Drive Link)'
+  )
+    .replace(/\.([A-Z])/g, '. $1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  const uniqueDelivSentences = Array.from(new Set(rawDeliv.split(/\.\s+/).map(s => s.replace(/\.$/, '').trim()).filter(Boolean)));
+  const deliverables = uniqueDelivSentences.join('. ') + (rawDeliv.endsWith('.') ? '.' : '');
   const desc = String(task.description || task.tagline || `Complete deliverables for ${taskTitle}.`).trim();
+  const corpus = `${taskTitle} ${desc} ${deliverables}`.toLowerCase();
+
   const rawSkills = Array.isArray(task.skills)
     ? task.skills.map(s => String(s).trim()).filter(Boolean)
     : String(task.skills || '').split(',').map(s => s.trim()).filter(Boolean);
-  const toolsList = rawSkills.length > 0 ? rawSkills.join(', ') : starter.toolsUsed;
 
-  // Extract concise clauses from the task's description to pre-build relevant steps & rows
+  const isUxAudit = /ui\/ux|product experience|ux audit|usability|accessibility|navigation|responsiveness|improvement|redesign/i.test(corpus);
+  const isResearch = !isUxAudit && /research|architecture|rfc|benchmark|latency|schema|database|system design|competitor/i.test(corpus);
+  const isGrowth = !isUxAudit && /marketing|outreach|linkedin|campus|campaign|funnel|conversion|content|video|infographic|storyboard/i.test(corpus);
+
+  let inferredTools = starter.toolsUsed;
+  if (rawSkills.length > 0) {
+    inferredTools = rawSkills.join(', ');
+  } else if (isUxAudit) {
+    inferredTools = 'UI/UX Heuristic Audit, Chrome DevTools, Responsive Breakpoints (375px–1440px), WCAG Contrast Check, Navigation Flow Audit';
+  } else if (isResearch) {
+    inferredTools = 'System Architecture RFC, Comparative Benchmarks, Schema Audit, Telemetry Analysis';
+  } else if (isGrowth) {
+    inferredTools = 'LinkedIn Analytics, Campus Outreach CRM, Figma / Canva, Conversion Tracking';
+  }
+
   const clauses = desc
     .replace(/\r?\n/g, '. ')
     .split(/(?<=[.;])\s+/)
     .map(c => c.replace(/^[0-9]+[.)]\s*/, '').trim())
     .filter(c => c.length > 10);
 
-  const step1 = clauses[0] ? `1. Requirement Analysis & Setup: ${clauses[0]}` : `1. Analyzed objective, acceptance criteria, and edge cases for "${taskTitle}".`;
-  const step2 = clauses[1] ? `2. Core Execution: ${clauses[1]}` : `2. Executed primary tasks using ${toolsList}.`;
-  const step3 = `3. Deliverable Packaging: Compiled verified proof & formatted (${deliverables}) for Founder review.`;
+  let scopeCovered = task.tagline ? `${taskTitle} — ${task.tagline}` : `End-to-end scope covering ${taskTitle}`;
+  let executiveSummary = `Executed "${taskTitle}" for ${sprintWeek} (${task.estimatedHours || '8–10 hours'} sprint scope) and compiled all required outputs: ${deliverables}.`;
+  let executionSteps = '';
+  let blockersNotes = `Validated all submission criteria ahead of sprint deadline (${task.dueDate || 'Week End'}) with annotated visual evidence.`;
+  let section3Title = 'Verification Matrix & Observed Results';
+  let tableHeaders = defaultHeaders;
+  let ledgerRows = [];
+  let keyFindings = [];
 
-  const shortItem1 = clauses[0] ? (clauses[0].length > 52 ? `${clauses[0].slice(0, 49)}...` : clauses[0]) : `${taskTitle} — Core Execution`;
-  const shortItem2 = clauses[1] ? (clauses[1].length > 52 ? `${clauses[1].slice(0, 49)}...` : clauses[1]) : (rawSkills[0] ? `${rawSkills[0]} Validation` : 'Technical Quality & Edge Cases');
-  const shortDeliv = deliverables.length > 52 ? `${deliverables.slice(0, 49)}...` : deliverables;
+  if (isUxAudit) {
+    scopeCovered = 'Overall UI/UX Polish, Navigation Architecture, Mobile/Desktop Responsiveness, Accessibility & Core User Flows';
+    executiveSummary = blank
+      ? `[Summarize the 5 UX/product improvements you identified for "${taskTitle}", covering problem, proposed solution, and student benefit.]`
+      : `Conducted a structured end-to-end product experience audit across Lumixora portals evaluating UI clarity, navigation efficiency, responsive breakpoints, accessibility, and workflow reliability. Formulated prioritized, high-impact improvements with annotated screenshots.`;
+    executionSteps =
+      '1. Audited primary Lumixora portals end-to-end across desktop (1440px) and mobile (375px) viewports.\n' +
+      '2. Evaluated navigation discoverability, visual hierarchy, color contrast (WCAG), and interactive responsiveness.\n' +
+      '3. Synthesized five actionable product improvements detailing the existing problem, proposed fix, and expected student benefit.';
+    blockersNotes = blank
+      ? `[Document usability friction, mobile layout edge cases, or accessibility gaps discovered during "${taskTitle}"]`
+      : 'Identified navigation hierarchy friction points, small-screen spacing tightness, and contrast/focus-state opportunities prioritized P1–P2.';
+    section3Title = 'Product Experience Findings & Improvement Matrix';
+    tableHeaders = ['Area / Dimension', 'Existing Problem Identified', 'Proposed Improvement & Student Benefit', 'Status'];
 
-  return {
-    sprintWeek,
-    missionTitle: taskTitle,
-    deliverablesExpected: deliverables,
-    scopeCovered: task.tagline ? `${taskTitle} — ${task.tagline}` : `Dedicated execution for: ${taskTitle}`,
-    toolsUsed: toolsList,
-    problemStatement: desc,
-    executiveSummary: blank
-      ? `[Summarize your completed work for "${taskTitle}" and attach proof covering: ${deliverables}]`
-      : `Executed assigned mission "${taskTitle}" for ${sprintWeek} (${task.estimatedHours || '8-10 hours'} scope). Compiled verified outputs, evidence, and deliverable package: ${deliverables}.`,
-    executionSteps: `${step1}\n${step2}\n${step3}`,
-    blockersNotes: blank
-      ? `[Note any blockers, bugs, constraints, or insights found while working on "${taskTitle}"]`
-      : `Validated requirements against submission deadline (${task.dueDate || 'Sprint End'}) with zero unresolved blockers.`,
-    ledgerRows: [
+    const asksForFive = /five|5\s+meaningful|5\s+improvement/i.test(corpus);
+    const uxDimensions = [
+      { id: 'ux1', area: 'Navigation & Information Hierarchy', prob: 'Document current navigation path friction or label ambiguity.', fix: 'Proposed streamlined grouping & clearer visual cues to reduce clicks.', st: 'Complete' },
+      { id: 'ux2', area: 'UI / Visual Clarity & Layout', prob: 'Identify cluttered cards, spacing imbalance, or low scanability.', fix: 'Recommended cleaner typographic spacing and visual contrast.', st: 'Complete' },
+      { id: 'ux3', area: 'Mobile Responsiveness (375px)', prob: 'Note horizontal overflow, cramped pills, or touch-target tightness.', fix: 'Specified responsive grid stacking and >=40px tap targets.', st: 'Complete' },
+      { id: 'ux4', area: 'Accessibility (WCAG & Keyboard)', prob: 'Flag subtle contrast issues, missing focus rings, or label gaps.', fix: 'Defined AA contrast compliance and clear keyboard focus indicators.', st: 'Complete' },
+      { id: 'ux5', area: 'Core Workflow & Onboarding Speed', prob: 'Capture friction slowing first-time student task completion.', fix: 'Designed guided inline feedback to boost student completion speed.', st: 'Complete' }
+    ];
+    ledgerRows = (asksForFive ? uxDimensions : uxDimensions.slice(0, 3)).map(d => ({
+      id: d.id,
+      item: d.area,
+      expected: blank ? '[Describe existing UI/UX problem observed]' : d.prob,
+      observed: blank ? '[Describe proposed improvement & benefit to students]' : d.fix,
+      status: d.st
+    }));
+    keyFindings = [
+      'Prioritized 5 high-impact UI/UX, navigation, responsiveness, and accessibility enhancements backed by annotated screenshots.',
+      blank ? '[Highlight the highest-leverage #1 improvement and quantified student impact.]' : 'Top recommendation improves first-screen clarity and task discoverability across both desktop and mobile cohorts.'
+    ];
+  } else {
+    const step1 = clauses[0] ? `1. Requirement Analysis & Setup: ${clauses[0]}` : `1. Mapped requirements, acceptance criteria, and edge cases for "${taskTitle}".`;
+    const step2 = clauses[1] ? `2. Core Execution: ${clauses[1]}` : `2. Executed core deliverables utilizing ${inferredTools}.`;
+    const step3 = `3. Verification & Packaging: Compiled annotated proof and formatted (${deliverables}) for Founder evaluation.`;
+    executionSteps = `${step1}\n${step2}\n${step3}`;
+
+    if (isResearch) {
+      section3Title = 'Research & Architecture Evaluation Matrix';
+      tableHeaders = ['Component / Topic', 'Target Benchmark / Criteria', 'Analysis & Trade-Off Output', 'Status'];
+    } else if (isGrowth) {
+      section3Title = 'Campaign Execution & Funnel Metrics';
+      tableHeaders = ['Campaign / Asset Item', 'Target Audience & Goal', 'Measured Reach & Student Feedback', 'Status'];
+    } else {
+      section3Title = 'Verification Matrix & Observed Results';
+      tableHeaders = ['Module / Test Scenario', 'Expected Criteria', 'Observed Output & Evidence', 'Status'];
+    }
+
+    const shortItem1 = clauses[0] ? (clauses[0].length > 52 ? `${clauses[0].slice(0, 49)}...` : clauses[0]) : `${taskTitle} — Core Execution`;
+    const shortItem2 = clauses[1] ? (clauses[1].length > 52 ? `${clauses[1].slice(0, 49)}...` : clauses[1]) : (rawSkills[0] ? `${rawSkills[0]} Validation` : 'Boundary & Quality Checks');
+    const shortDeliv = deliverables.length > 52 ? `${deliverables.slice(0, 49)}...` : deliverables;
+
+    ledgerRows = [
       {
         id: `trow_1_${task.id || '1'}`,
         item: shortItem1,
-        expected: `Meets core requirements of ${taskTitle}`,
-        observed: blank ? '[Enter verified output / measurement]' : '[Document your completed output / test findings]',
+        expected: `Meets primary criteria of ${taskTitle}`,
+        observed: blank ? '[Enter verified output / measurement]' : '[Document your completed output / findings]',
         status: 'Pass'
       },
       {
         id: `trow_2_${task.id || '2'}`,
         item: shortItem2,
-        expected: rawSkills.length > 0 ? `Demonstrates ${rawSkills.slice(0, 2).join(' & ')}` : 'Accurate execution & verification',
-        observed: blank ? '[Enter observed verification evidence]' : '[Add specific links, counts, or benchmark logs]',
+        expected: rawSkills.length > 0 ? `Demonstrates ${rawSkills.slice(0, 2).join(' & ')}` : 'Accurate execution & validation',
+        observed: blank ? '[Enter observed verification evidence]' : '[Add specific links, counts, or test logs]',
         status: 'Complete'
       },
       {
         id: `trow_3_${task.id || '3'}`,
         item: shortDeliv,
-        expected: `Uploaded to Google Drive (Viewer Access) · Due ${task.dueDate || 'Sprint End'}`,
-        observed: '[Exported PDF & verified accessible sharing link]',
+        expected: `Google Drive Viewer Access · Due ${task.dueDate || 'Sprint End'}`,
+        observed: 'Exported clean PDF & verified sharing link',
         status: 'Pass'
       }
-    ],
-    keyFindings: [
-      `Completed core deliverables for "${taskTitle}" aligned with ${deliverables}.`,
+    ];
+    keyFindings = [
+      `Completed primary deliverables for "${taskTitle}" aligned with required output (${deliverables}).`,
       rawSkills.length > 0
-        ? `Applied ${rawSkills.join(', ')} — [add your concrete observation or metric here].`
-        : '[Add your primary insight, bug summary, or quantitative metric from this task.]'
-    ]
+        ? `Applied ${rawSkills.join(', ')} — [add concrete observation or metric].`
+        : '[Add primary quantitative finding, edge case, or actionable recommendation.]'
+    ];
+  }
+
+  return {
+    sprintWeek,
+    missionTitle: taskTitle,
+    deliverablesExpected: deliverables,
+    scopeCovered,
+    toolsUsed: inferredTools,
+    problemStatement: desc,
+    executiveSummary,
+    executionSteps,
+    blockersNotes,
+    section3Title,
+    tableHeaders,
+    ledgerRows,
+    keyFindings
   };
 }
 
@@ -203,6 +287,7 @@ function buildInitialDocState({ session, activeRole, initialTask, weekNumber, bl
   const tailored = deriveTaskTailoredFields(initialTask, starter, weekNumber, blank);
 
   return {
+    __formatVersion: 3,
     roleKey,
     taskId: initialTask?.id || '',
     internName: session?.name || session?.displayName || (blank ? '[Enter Full Name]' : 'Enter Full Name'),
@@ -294,23 +379,26 @@ export default function NexusDeliverableDocEditor({
     return taskCatalog[0] || null;
   });
 
-  const storageKey = `lumixora_editable_doc_${session?.id || 'intern'}_${activeTask?.id || 'default'}`;
+  const storageKey = `lumixora_editable_doc_v3_${session?.id || 'intern'}_${activeTask?.id || 'default'}`;
 
   const loadOrBuildForTask = (targetTask, blank = false) => {
-    const key = `lumixora_editable_doc_${session?.id || 'intern'}_${targetTask?.id || 'default'}`;
+    const key = `lumixora_editable_doc_v3_${session?.id || 'intern'}_${targetTask?.id || 'default'}`;
     if (!blank) {
       try {
         const saved = localStorage.getItem(key);
         if (saved) {
           const parsed = JSON.parse(saved);
           const base = buildInitialDocState({ session, activeRole, initialTask: targetTask, weekNumber });
-          return {
-            ...base,
-            ...parsed,
-            keyFindings: Array.isArray(parsed.keyFindings) ? parsed.keyFindings : base.keyFindings,
-            screenshots: Array.isArray(parsed.screenshots) ? parsed.screenshots : [],
-            ledgerRows: Array.isArray(parsed.ledgerRows) && parsed.ledgerRows.length > 0 ? parsed.ledgerRows : base.ledgerRows
-          };
+          if (parsed.__formatVersion === 3) {
+            return {
+              ...base,
+              ...parsed,
+              tableHeaders: Array.isArray(parsed.tableHeaders) && parsed.tableHeaders.length === 4 ? parsed.tableHeaders : base.tableHeaders,
+              keyFindings: Array.isArray(parsed.keyFindings) ? parsed.keyFindings : base.keyFindings,
+              screenshots: Array.isArray(parsed.screenshots) ? parsed.screenshots : [],
+              ledgerRows: Array.isArray(parsed.ledgerRows) && parsed.ledgerRows.length > 0 ? parsed.ledgerRows : base.ledgerRows
+            };
+          }
         }
       } catch (_) {}
     }
@@ -356,6 +444,30 @@ export default function NexusDeliverableDocEditor({
     setDocData(prev => ({ ...prev, [field]: value }));
   };
 
+  const executionStepItems = useMemo(() => {
+    return String(docData.executionSteps || '')
+      .split(/\r?\n/)
+      .map(s => s.trim())
+      .filter(Boolean);
+  }, [docData.executionSteps]);
+
+  const updateExecutionStep = (stepIdx, newText) => {
+    const cleaned = String(newText || '').replace(/^\d+[.)]\s*/, '').trim();
+    const updated = [...executionStepItems];
+    updated[stepIdx] = `${stepIdx + 1}. ${cleaned}`;
+    updateField('executionSteps', updated.join('\n'));
+  };
+
+  const updateTableHeader = (colIdx, newText) => {
+    setDocData(prev => {
+      const base = Array.isArray(prev.tableHeaders) && prev.tableHeaders.length === 4
+        ? [...prev.tableHeaders]
+        : ['Module / Focus Area', 'Expected Criteria', 'Observed Output & Evidence', 'Status'];
+      base[colIdx] = String(newText || '').trim() || base[colIdx];
+      return { ...prev, tableHeaders: base };
+    });
+  };
+
   const applyStarterPreset = (roleKey) => {
     const starter = TRACK_STARTERS[roleKey] || TRACK_STARTERS.software_testing;
     const tailored = activeTask?.title
@@ -367,6 +479,8 @@ export default function NexusDeliverableDocEditor({
           executiveSummary: starter.executiveSummary,
           executionSteps: starter.executionSteps,
           blockersNotes: starter.blockersNotes,
+          section3Title: 'Verification Matrix & Observed Results',
+          tableHeaders: ['Module / Focus Area', 'Expected Criteria', 'Observed Output & Evidence', 'Status'],
           ledgerRows: starter.ledgerRows.map(r => ({ ...r, id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` })),
           keyFindings: [...starter.keyFindings]
         };
@@ -632,8 +746,9 @@ export default function NexusDeliverableDocEditor({
     <div className="rounded-3xl border border-cyan-500/30 bg-[#051215] overflow-hidden shadow-2xl flex flex-col">
       {/* Pure hex inline editable hover styling — zero oklch CSS variables */}
       <style>{`
-        .lumixora-doc-editable:hover { background-color: #e0f2fe; border-radius: 3px; }
-        .lumixora-doc-editable:focus { background-color: #e0f2fe; outline: 1px solid #38bdf8; border-radius: 3px; }
+        .lumixora-doc-editable { transition: background-color 0.12s ease; border-radius: 3px; }
+        .lumixora-doc-editable:hover { background-color: #f0fdfa; }
+        .lumixora-doc-editable:focus { background-color: #f0fdfa; outline: none; box-shadow: inset 0 -1.5px 0 #0e847b; }
       `}</style>
 
       {/* ─── 1. STUDIO TOP ACTION BAR ─── */}
@@ -666,8 +781,8 @@ export default function NexusDeliverableDocEditor({
               onChange={e => setLayoutStyle(e.target.value)}
               className="bg-transparent text-slate-200 font-semibold focus:outline-none cursor-pointer"
             >
-              <option value="executive" className="bg-[#071C20]">Executive Formal</option>
-              <option value="minimal" className="bg-[#071C20]">Clean Minimalist</option>
+              <option value="executive" className="bg-[#071C20]">Executive Editorial</option>
+              <option value="minimal" className="bg-[#071C20]">Dark Banner Header</option>
             </select>
             <span className="text-white/20">|</span>
             <Type className="w-3.5 h-3.5 text-amber-300" />
@@ -1271,244 +1386,380 @@ export default function NexusDeliverableDocEditor({
               }}
             >
               <div>
-                {/* TOP ACCENT STRIPE */}
-                <div style={{ height: '6px', width: '100%', backgroundColor: accent.hex }} />
+                {/* TOP ACCENT BAR */}
+                <div style={{ height: '5px', width: '100%', backgroundColor: accent.hex }} />
 
-                <div style={{ padding: '30px 40px 26px 40px' }}>
-
-                  {/* ── LETTERHEAD HEADER ── */}
-                  {layoutStyle === 'executive' ? (
-                    <div
-                      style={{
-                        backgroundColor: accent.dark,
-                        color: '#ffffff',
-                        padding: '18px 22px',
-                        borderRadius: '8px',
-                        borderLeft: `5px solid ${accent.hex}`,
-                        marginBottom: '14px',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: '16px'
-                      }}
-                    >
-                      <div style={{ flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '5px' }}>
-                          {/* Inline SVG Emblem */}
-                          <svg width="16" height="16" viewBox="0 0 100 100" fill="none">
-                            <path d="M50 6 L62 38 L94 50 L62 62 L50 94 L38 62 L6 50 L38 38 Z" fill="#5EEAD4" />
-                            <circle cx="50" cy="50" r="9" fill="#FFFFFF" />
-                          </svg>
-                          <span style={{ fontSize: '9.5px', fontWeight: 800, letterSpacing: '1.8px', color: '#5eead4', textTransform: 'uppercase' }}>
-                            LUMIXORA TECHNOLOGIES &bull; BATCH 01 WORKPLACE
-                          </span>
-                        </div>
-                        <h1 style={{ margin: '0 0 4px 0', fontSize: '19px', fontWeight: 900, letterSpacing: '-0.3px', color: '#ffffff' }}>
-                          WEEKLY SPRINT DELIVERABLE REPORT
-                        </h1>
-                        <div
-                          contentEditable
-                          suppressContentEditableWarning
-                          onBlur={e => updateField('missionTitle', e.currentTarget.textContent)}
-                          className="lumixora-doc-editable"
-                          style={{ fontSize: '12.5px', fontWeight: 600, color: '#fde68a' }}
-                        >
-                          {docData.missionTitle}
-                        </div>
+                {/* ── EXECUTIVE LETTERHEAD HEADER ── */}
+                {layoutStyle === 'executive' ? (
+                  <div style={{ padding: '24px 40px 14px 40px', borderBottom: '2px solid #0f172a', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '20px' }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '6px' }}>
+                        <svg width="14" height="14" viewBox="0 0 100 100" fill="none">
+                          <path d="M50 6 L62 38 L94 50 L62 62 L50 94 L38 62 L6 50 L38 38 Z" fill={accent.hex} />
+                          <circle cx="50" cy="50" r="10" fill="#0f172a" />
+                        </svg>
+                        <span style={{ fontSize: '9px', fontWeight: 800, letterSpacing: '1.6px', color: accent.hex, textTransform: 'uppercase' }}>
+                          LUMIXORA TECHNOLOGIES &bull; OFFICIAL INTERN DELIVERABLE
+                        </span>
                       </div>
-
-                      <div style={{ textAlign: 'right', flexShrink: 0, borderLeft: '1px solid rgba(255,255,255,0.16)', paddingLeft: '14px' }}>
-                        <div style={{ fontSize: '9px', color: '#94a3b8', fontWeight: 700, letterSpacing: '0.8px', marginBottom: '3px' }}>
-                          DOCUMENT ID
-                        </div>
-                        <div style={{ fontSize: '11px', fontWeight: 800, color: '#f8fafc', fontFamily: 'monospace', marginBottom: '6px' }}>
-                          {docControlId}
-                        </div>
+                      <h1 style={{ margin: '0 0 5px 0', fontSize: '21px', fontWeight: 900, letterSpacing: '-0.4px', lineHeight: 1.2, color: '#0f172a' }}>
                         <span
                           contentEditable
                           suppressContentEditableWarning
-                          onBlur={e => updateField('sprintWeek', e.currentTarget.textContent)}
-                          style={{
-                            fontSize: '9.5px',
-                            fontWeight: 800,
-                            backgroundColor: accent.hex,
-                            color: '#ffffff',
-                            padding: '3px 10px',
-                            borderRadius: '999px',
-                            display: 'inline-block'
-                          }}
+                          spellCheck={false}
+                          onBlur={e => updateField('missionTitle', e.currentTarget.textContent)}
+                          className="lumixora-doc-editable"
                         >
-                          {docData.sprintWeek}
+                          {docData.missionTitle}
+                        </span>
+                      </h1>
+                      <div style={{ fontSize: '10px', color: '#475569', fontWeight: 600 }}>
+                        Track: <strong style={{ color: '#0f172a' }}>{docData.department}</strong> &nbsp;&bull;&nbsp; Reviewer: {docData.reviewer}
+                      </div>
+                    </div>
+
+                    <div style={{ textAlign: 'right', flexShrink: 0, backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '5px', padding: '8px 12px', minWidth: '150px' }}>
+                      <div style={{ fontSize: '8px', fontWeight: 800, color: '#64748b', letterSpacing: '0.8px', textTransform: 'uppercase', marginBottom: '2px' }}>
+                        Control Reference
+                      </div>
+                      <div style={{ fontSize: '11px', fontWeight: 800, color: '#0f172a', fontFamily: 'monospace', marginBottom: '6px' }}>
+                        {docControlId}
+                      </div>
+                      <span
+                        contentEditable
+                        suppressContentEditableWarning
+                        spellCheck={false}
+                        onBlur={e => updateField('sprintWeek', e.currentTarget.textContent)}
+                        style={{
+                          fontSize: '9px',
+                          fontWeight: 800,
+                          backgroundColor: accent.hex,
+                          color: '#ffffff',
+                          padding: '2.5px 10px',
+                          borderRadius: '4px',
+                          display: 'inline-block',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.5px'
+                        }}
+                      >
+                        {docData.sprintWeek}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ backgroundColor: accent.dark, color: '#ffffff', padding: '22px 40px 18px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '20px' }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '5px' }}>
+                        <svg width="14" height="14" viewBox="0 0 100 100" fill="none">
+                          <path d="M50 6 L62 38 L94 50 L62 62 L50 94 L38 62 L6 50 L38 38 Z" fill="#5EEAD4" />
+                          <circle cx="50" cy="50" r="9" fill="#FFFFFF" />
+                        </svg>
+                        <span style={{ fontSize: '9px', fontWeight: 800, letterSpacing: '1.6px', color: '#5eead4', textTransform: 'uppercase' }}>
+                          LUMIXORA TECHNOLOGIES &bull; BATCH 01 WORKPLACE
                         </span>
                       </div>
-                    </div>
-                  ) : (
-                    <div style={{ borderBottom: `2.5px solid ${accent.hex}`, paddingBottom: '12px', marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-                      <div>
-                        <div style={{ fontSize: '9.5px', fontWeight: 800, letterSpacing: '1.6px', color: accent.hex, textTransform: 'uppercase', marginBottom: '4px' }}>
-                          LUMIXORA TECHNOLOGIES &bull; BATCH 01 OFFICIAL DELIVERABLE
-                        </div>
-                        <h1 style={{ margin: '0 0 3px 0', fontSize: '20px', fontWeight: 900, color: '#0f172a' }}>
-                          <span contentEditable suppressContentEditableWarning onBlur={e => updateField('missionTitle', e.currentTarget.textContent)} className="lumixora-doc-editable">
-                            {docData.missionTitle}
-                          </span>
-                        </h1>
-                        <div style={{ fontSize: '11px', color: '#475569', fontWeight: 600 }}>
-                          Evaluated by {docData.reviewer}
-                        </div>
-                      </div>
-                      <div style={{ textAlign: 'right', fontSize: '10px', color: '#475569', fontFamily: 'monospace' }}>
-                        <div style={{ fontWeight: 800, color: '#0f172a' }}>{docControlId}</div>
-                        <div>{docData.sprintWeek} &bull; {docData.submissionDate}</div>
+                      <h1 style={{ margin: '0 0 4px 0', fontSize: '20px', fontWeight: 900, letterSpacing: '-0.3px', color: '#ffffff', lineHeight: 1.2 }}>
+                        <span
+                          contentEditable
+                          suppressContentEditableWarning
+                          spellCheck={false}
+                          onBlur={e => updateField('missionTitle', e.currentTarget.textContent)}
+                          className="lumixora-doc-editable"
+                          style={{ color: '#ffffff' }}
+                        >
+                          {docData.missionTitle}
+                        </span>
+                      </h1>
+                      <div style={{ fontSize: '10px', color: '#cbd5e1', fontWeight: 500 }}>
+                        {docData.department} &nbsp;&bull;&nbsp; Evaluated by {docData.reviewer}
                       </div>
                     </div>
-                  )}
 
-                  {/* ── 4-PILLAR EXECUTIVE SUMMARY KPI STRIP ── */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px', marginBottom: '14px' }}>
-                    {[
-                      { label: 'INTERN SCHOLAR', val: docData.internName, field: 'internName' },
-                      { label: 'OFFICIAL ID', val: docData.internId, field: 'internId' },
-                      { label: 'ASSIGNED TRACK', val: docData.department, field: 'department' },
-                      { label: 'VERIFIED ITEMS', val: `${completedRowsCount} / ${(docData.ledgerRows || []).length} Completed`, field: null }
-                    ].map((card, i) => (
-                      <div key={i} style={{ backgroundColor: accent.lightBg, border: '1px solid #e2e8f0', borderTop: `2.5px solid ${accent.hex}`, borderRadius: '6px', padding: '7px 9px' }}>
-                        <div style={{ fontSize: '8.5px', fontWeight: 800, color: '#64748b', letterSpacing: '0.7px', marginBottom: '2px' }}>
-                          {card.label}
-                        </div>
-                        {card.field ? (
+                    <div style={{ textAlign: 'right', flexShrink: 0, borderLeft: '1px solid rgba(255,255,255,0.18)', paddingLeft: '16px' }}>
+                      <div style={{ fontSize: '8.5px', color: '#94a3b8', fontWeight: 700, letterSpacing: '0.8px', marginBottom: '2px' }}>
+                        DOCUMENT ID
+                      </div>
+                      <div style={{ fontSize: '11px', fontWeight: 800, color: '#f8fafc', fontFamily: 'monospace', marginBottom: '6px' }}>
+                        {docControlId}
+                      </div>
+                      <span
+                        contentEditable
+                        suppressContentEditableWarning
+                        spellCheck={false}
+                        onBlur={e => updateField('sprintWeek', e.currentTarget.textContent)}
+                        style={{
+                          fontSize: '9px',
+                          fontWeight: 800,
+                          backgroundColor: accent.hex,
+                          color: '#ffffff',
+                          padding: '3px 10px',
+                          borderRadius: '4px',
+                          display: 'inline-block'
+                        }}
+                      >
+                        {docData.sprintWeek}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ padding: '16px 40px 24px 40px' }}>
+
+                  {/* ── ARCHITECTURAL METADATA GRID (2x3 TABLE, ZERO TRUNCATION) ── */}
+                  <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '15px', border: '1px solid #cbd5e1', fontSize: '10px' }}>
+                    <tbody>
+                      <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                        <td style={{ padding: '7px 10px', borderRight: '1px solid #e2e8f0', width: '34%', backgroundColor: '#ffffff' }}>
+                          <div style={{ fontSize: '8px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: '2px' }}>
+                            Intern Scholar
+                          </div>
                           <div
                             contentEditable
                             suppressContentEditableWarning
-                            onBlur={e => updateField(card.field, e.currentTarget.textContent)}
+                            spellCheck={false}
+                            onBlur={e => updateField('internName', e.currentTarget.textContent)}
                             className="lumixora-doc-editable"
-                            style={{ fontSize: '10.8px', fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                            style={{ fontSize: '11px', fontWeight: 800, color: '#0f172a' }}
                           >
-                            {card.val}
+                            {docData.internName}
                           </div>
-                        ) : (
-                          <div style={{ fontSize: '10.8px', fontWeight: 800, color: accent.hex }}>
-                            {card.val}
+                        </td>
+                        <td style={{ padding: '7px 10px', borderRight: '1px solid #e2e8f0', width: '33%', backgroundColor: '#ffffff' }}>
+                          <div style={{ fontSize: '8px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: '2px' }}>
+                            Official Intern ID
                           </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* ── INSTITUTION & DATE ROW ── */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', color: '#475569', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '5px', padding: '5px 10px', marginBottom: '14px' }}>
-                    <div>
-                      <strong style={{ color: '#0f172a' }}>Institution: </strong>
-                      <span contentEditable suppressContentEditableWarning onBlur={e => updateField('college', e.currentTarget.textContent)} className="lumixora-doc-editable">
-                        {docData.college}
-                      </span>
-                    </div>
-                    <div>
-                      <strong style={{ color: '#0f172a' }}>Submission Date: </strong>
-                      <span contentEditable suppressContentEditableWarning onBlur={e => updateField('submissionDate', e.currentTarget.textContent)} className="lumixora-doc-editable">
-                        {docData.submissionDate}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* ── SECTION 01: OBJECTIVE & EXECUTIVE SUMMARY ── */}
-                  <div style={{ marginBottom: '13px' }}>
-                    <div style={{ fontSize: '11px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: accent.hex, borderBottom: `1.5px solid ${accent.hex}`, paddingBottom: '3px', marginBottom: '6px' }}>
-                      01. Task Objective &amp; Executive Summary
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                      <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '8px 10px' }}>
-                        <div style={{ fontSize: '9.5px', fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', marginBottom: '3px' }}>
-                          Assigned Scope &amp; Goal
-                        </div>
-                        <div
-                          contentEditable
-                          suppressContentEditableWarning
-                          onBlur={e => updateField('problemStatement', e.currentTarget.textContent)}
-                          className="lumixora-doc-editable"
-                          style={{ fontSize: '10.3px', lineHeight: 1.5, color: '#334155' }}
-                        >
-                          {docData.problemStatement}
-                        </div>
-                        {docData.deliverablesExpected && (
-                          <div style={{ marginTop: '5px', paddingTop: '4px', borderTop: '1px dashed #cbd5e1', fontSize: '9.5px', color: '#0f172a' }}>
-                            <strong>Deliverable Expected: </strong>
-                            <span contentEditable suppressContentEditableWarning onBlur={e => updateField('deliverablesExpected', e.currentTarget.textContent)} className="lumixora-doc-editable" style={{ color: '#475569' }}>
-                              {docData.deliverablesExpected}
-                            </span>
+                          <div
+                            contentEditable
+                            suppressContentEditableWarning
+                            spellCheck={false}
+                            onBlur={e => updateField('internId', e.currentTarget.textContent)}
+                            className="lumixora-doc-editable"
+                            style={{ fontSize: '11px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}
+                          >
+                            {docData.internId}
                           </div>
-                        )}
-                      </div>
-                      <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '8px 10px' }}>
-                        <div style={{ fontSize: '9.5px', fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', marginBottom: '3px' }}>
-                          Executive Summary of Work Delivered
-                        </div>
-                        <div
-                          contentEditable
-                          suppressContentEditableWarning
-                          onBlur={e => updateField('executiveSummary', e.currentTarget.textContent)}
-                          className="lumixora-doc-editable"
-                          style={{ fontSize: '10.3px', lineHeight: 1.5, color: '#334155' }}
-                        >
-                          {docData.executiveSummary}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                        </td>
+                        <td style={{ padding: '7px 10px', width: '33%', backgroundColor: accent.lightBg }}>
+                          <div style={{ fontSize: '8px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: '2px' }}>
+                            Deliverable Completion
+                          </div>
+                          <div style={{ fontSize: '11px', fontWeight: 800, color: accent.hex }}>
+                            {completedRowsCount} of {(docData.ledgerRows || []).length} Verified
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colSpan={2} style={{ padding: '6px 10px', borderRight: '1px solid #e2e8f0', backgroundColor: '#f8fafc' }}>
+                          <span style={{ fontSize: '8.5px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', marginRight: '6px' }}>
+                            Institution:
+                          </span>
+                          <span
+                            contentEditable
+                            suppressContentEditableWarning
+                            spellCheck={false}
+                            onBlur={e => updateField('college', e.currentTarget.textContent)}
+                            className="lumixora-doc-editable"
+                            style={{ fontSize: '10px', fontWeight: 600, color: '#1e293b' }}
+                          >
+                            {docData.college}
+                          </span>
+                        </td>
+                        <td style={{ padding: '6px 10px', backgroundColor: '#f8fafc' }}>
+                          <span style={{ fontSize: '8.5px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', marginRight: '6px' }}>
+                            Date:
+                          </span>
+                          <span
+                            contentEditable
+                            suppressContentEditableWarning
+                            spellCheck={false}
+                            onBlur={e => updateField('submissionDate', e.currentTarget.textContent)}
+                            className="lumixora-doc-editable"
+                            style={{ fontSize: '10px', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}
+                          >
+                            {docData.submissionDate}
+                          </span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
 
-                  {/* ── SECTION 02: EXECUTION METHODOLOGY, TOOLS & SCOPE ── */}
-                  <div style={{ marginBottom: '13px' }}>
-                    <div style={{ fontSize: '11px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: accent.hex, borderBottom: `1.5px solid ${accent.hex}`, paddingBottom: '3px', marginBottom: '6px' }}>
-                      02. Execution Methodology, Architecture &amp; Tooling
+                  {/* ── SECTION 01: TASK BRIEF & EXECUTIVE SUMMARY ── */}
+                  <div style={{ marginBottom: '15px' }}>
+                    <div style={{ fontSize: '10.5px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: '#0f172a', borderBottom: `2px solid ${accent.hex}`, paddingBottom: '4px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>01. Task Objective &amp; Executive Summary</span>
+                      <span style={{ fontSize: '8.5px', fontWeight: 700, color: accent.hex }}>SPRINT BRIEF</span>
                     </div>
-                    <div style={{ border: '1px solid #e2e8f0', borderRadius: '6px', padding: '8px 11px', fontSize: '10.3px', lineHeight: 1.5, color: '#1e293b' }}>
-                      <div style={{ marginBottom: '5px' }}>
-                        <strong style={{ color: '#0f172a' }}>Target Modules / Scope: </strong>
-                        <span contentEditable suppressContentEditableWarning onBlur={e => updateField('scopeCovered', e.currentTarget.textContent)} className="lumixora-doc-editable">
-                          {docData.scopeCovered}
-                        </span>
+
+                    {/* Assigned Brief Band */}
+                    <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderLeft: `4px solid ${accent.hex}`, borderRadius: '4px', padding: '9px 12px', marginBottom: '8px' }}>
+                      <div style={{ fontSize: '8.5px', fontWeight: 800, color: accent.hex, textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: '3px' }}>
+                        Assigned Mission Objective
                       </div>
-                      <div style={{ marginBottom: '5px', whiteSpace: 'pre-line' }}>
-                        <strong style={{ color: '#0f172a' }}>Execution Steps: </strong>
-                        <span contentEditable suppressContentEditableWarning onBlur={e => updateField('executionSteps', e.currentTarget.textContent)} className="lumixora-doc-editable">
-                          {docData.executionSteps}
-                        </span>
+                      <div
+                        contentEditable
+                        suppressContentEditableWarning
+                        spellCheck={false}
+                        onBlur={e => updateField('problemStatement', e.currentTarget.textContent)}
+                        className="lumixora-doc-editable"
+                        style={{ fontSize: '10.4px', lineHeight: 1.55, color: '#1e293b' }}
+                      >
+                        {docData.problemStatement}
                       </div>
-                      <div style={{ marginBottom: '6px' }}>
-                        <strong style={{ color: '#0f172a' }}>Edge Cases / Notes: </strong>
-                        <span contentEditable suppressContentEditableWarning onBlur={e => updateField('blockersNotes', e.currentTarget.textContent)} className="lumixora-doc-editable">
-                          {docData.blockersNotes}
-                        </span>
-                      </div>
-                      {toolPills.length > 0 && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '5px', paddingTop: '4px', borderTop: '1px dashed #e2e8f0' }}>
-                          <span style={{ fontSize: '9.5px', fontWeight: 800, color: '#475569', marginRight: '3px' }}>TOOLS:</span>
-                          {toolPills.map((tool, i) => (
-                            <span
-                              key={i}
-                              style={{
-                                fontSize: '9.2px',
-                                fontWeight: 700,
-                                backgroundColor: '#f1f5f9',
-                                color: '#0f172a',
-                                border: '1px solid #cbd5e1',
-                                borderRadius: '4px',
-                                padding: '2px 7px'
-                              }}
-                            >
-                              {tool}
-                            </span>
-                          ))}
+                      {docData.deliverablesExpected && (
+                        <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px solid #e2e8f0', fontSize: '9.8px', lineHeight: 1.45, color: '#334155' }}>
+                          <strong style={{ color: '#0f172a' }}>Expected Submission Format: </strong>
+                          <span
+                            contentEditable
+                            suppressContentEditableWarning
+                            spellCheck={false}
+                            onBlur={e => updateField('deliverablesExpected', e.currentTarget.textContent)}
+                            className="lumixora-doc-editable"
+                          >
+                            {docData.deliverablesExpected}
+                          </span>
                         </div>
                       )}
                     </div>
+
+                    {/* Executive Summary Band */}
+                    <div style={{ backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '9px 12px' }}>
+                      <div style={{ fontSize: '8.5px', fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: '3px' }}>
+                        Executive Summary of Completed Deliverable
+                      </div>
+                      <div
+                        contentEditable
+                        suppressContentEditableWarning
+                        spellCheck={false}
+                        onBlur={e => updateField('executiveSummary', e.currentTarget.textContent)}
+                        className="lumixora-doc-editable"
+                        style={{ fontSize: '10.4px', lineHeight: 1.55, color: '#1e293b' }}
+                      >
+                        {docData.executiveSummary}
+                      </div>
+                    </div>
                   </div>
 
-                  {/* ── SECTION 03: VERIFICATION LEDGER MATRIX ── */}
-                  <div style={{ marginBottom: '13px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1.5px solid ${accent.hex}`, paddingBottom: '3px', marginBottom: '6px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: accent.hex }}>
-                        03. Verification Matrix &amp; Observed Metrics
+                  {/* ── SECTION 02: SCOPE, EXECUTION STEPS & TOOLING ── */}
+                  <div style={{ marginBottom: '15px' }}>
+                    <div style={{ fontSize: '10.5px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: '#0f172a', borderBottom: `2px solid ${accent.hex}`, paddingBottom: '4px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>02. Scope, Execution Methodology &amp; Tooling</span>
+                      <span style={{ fontSize: '8.5px', fontWeight: 700, color: accent.hex }}>WORKFLOW LOG</span>
+                    </div>
+
+                    <div style={{ border: '1px solid #cbd5e1', borderRadius: '4px', overflow: 'hidden' }}>
+                      {/* Scope + Tools Top Row */}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc' }}>
+                        <div style={{ padding: '8px 11px', borderRight: '1px solid #e2e8f0' }}>
+                          <div style={{ fontSize: '8.5px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '3px' }}>
+                            Focus Areas / Modules Audited
+                          </div>
+                          <div
+                            contentEditable
+                            suppressContentEditableWarning
+                            spellCheck={false}
+                            onBlur={e => updateField('scopeCovered', e.currentTarget.textContent)}
+                            className="lumixora-doc-editable"
+                            style={{ fontSize: '10.2px', lineHeight: 1.45, color: '#0f172a', fontWeight: 600 }}
+                          >
+                            {docData.scopeCovered}
+                          </div>
+                        </div>
+                        <div style={{ padding: '8px 11px' }}>
+                          <div style={{ fontSize: '8.5px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>
+                            Tools &amp; Evaluation Methods
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                            {toolPills.length > 0 ? toolPills.map((tool, i) => (
+                              <span
+                                key={i}
+                                style={{
+                                  fontSize: '8.8px',
+                                  fontWeight: 700,
+                                  backgroundColor: '#ffffff',
+                                  color: '#0f172a',
+                                  border: '1px solid #cbd5e1',
+                                  borderRadius: '3px',
+                                  padding: '1.5px 6px'
+                                }}
+                              >
+                                {tool}
+                              </span>
+                            )) : (
+                              <span style={{ fontSize: '10px', color: '#64748b' }}>Specify tools used</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Structured Numbered Execution Steps */}
+                      <div style={{ padding: '9px 12px', backgroundColor: '#ffffff', borderBottom: '1px solid #e2e8f0' }}>
+                        <div style={{ fontSize: '8.5px', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                          Execution Steps Followed
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                          {(executionStepItems.length > 0 ? executionStepItems : ['1. Add execution step...']).map((stepLine, sIdx) => {
+                            const cleanText = stepLine.replace(/^\d+[.)]\s*/, '');
+                            return (
+                              <div key={sIdx} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '10.2px', lineHeight: 1.45, color: '#1e293b' }}>
+                                <span
+                                  style={{
+                                    width: '18px',
+                                    height: '18px',
+                                    borderRadius: '3px',
+                                    backgroundColor: accent.lightBg,
+                                    border: `1px solid ${accent.hex}`,
+                                    color: accent.hex,
+                                    fontSize: '8.8px',
+                                    fontWeight: 800,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    flexShrink: 0,
+                                    marginTop: '1px'
+                                  }}
+                                >
+                                  {String(sIdx + 1).padStart(2, '0')}
+                                </span>
+                                <div
+                                  contentEditable
+                                  suppressContentEditableWarning
+                                  spellCheck={false}
+                                  onBlur={e => updateExecutionStep(sIdx, e.currentTarget.textContent)}
+                                  className="lumixora-doc-editable"
+                                  style={{ flex: 1 }}
+                                >
+                                  {cleanText}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Key Observations / Edge Cases Row */}
+                      <div style={{ padding: '8px 12px', backgroundColor: '#f8fafc', display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '10px', lineHeight: 1.45 }}>
+                        <span style={{ fontSize: '8.5px', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: '126px', paddingTop: '2px', flexShrink: 0 }}>
+                          Key Edge Cases &amp; Notes
+                        </span>
+                        <div
+                          contentEditable
+                          suppressContentEditableWarning
+                          spellCheck={false}
+                          onBlur={e => updateField('blockersNotes', e.currentTarget.textContent)}
+                          className="lumixora-doc-editable"
+                          style={{ flex: 1, color: '#1e293b' }}
+                        >
+                          {docData.blockersNotes}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* ── SECTION 03: DYNAMIC TASK DELIVERABLE / VERIFICATION MATRIX ── */}
+                  <div style={{ marginBottom: '15px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `2px solid ${accent.hex}`, paddingBottom: '4px', marginBottom: '8px' }}>
+                      <span style={{ fontSize: '10.5px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: '#0f172a' }}>
+                        03. {docData.section3Title || 'Verification Matrix & Observed Metrics'}
                       </span>
                       <button
                         type="button"
@@ -1520,50 +1771,71 @@ export default function NexusDeliverableDocEditor({
                       </button>
                     </div>
 
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9.8px', border: '1px solid #cbd5e1' }}>
                       <thead>
                         <tr style={{ backgroundColor: accent.dark, color: '#ffffff' }}>
-                          <th style={{ padding: '6px 7px', border: '1px solid #cbd5e1', textAlign: 'left', width: '5%' }}>#</th>
-                          <th style={{ padding: '6px 7px', border: '1px solid #cbd5e1', textAlign: 'left', width: '27%' }}>Item / Test Case</th>
-                          <th style={{ padding: '6px 7px', border: '1px solid #cbd5e1', textAlign: 'left', width: '26%' }}>Expected Criteria</th>
-                          <th style={{ padding: '6px 7px', border: '1px solid #cbd5e1', textAlign: 'left', width: '29%' }}>Observed Output</th>
-                          <th style={{ padding: '6px 7px', border: '1px solid #cbd5e1', textAlign: 'center', width: '13%' }}>Status</th>
+                          <th style={{ padding: '7px 8px', borderRight: '1px solid rgba(255,255,255,0.15)', textAlign: 'left', width: '5%', fontSize: '8.8px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>#</th>
+                          {(docData.tableHeaders || ['Module / Focus Area', 'Expected Criteria', 'Observed Output & Evidence', 'Status']).map((hdr, hIdx) => (
+                            <th
+                              key={hIdx}
+                              style={{
+                                padding: '7px 8px',
+                                borderRight: hIdx < 3 ? '1px solid rgba(255,255,255,0.15)' : 'none',
+                                textAlign: hIdx === 3 ? 'center' : 'left',
+                                width: hIdx === 0 ? '23%' : hIdx === 1 ? '27%' : hIdx === 2 ? '32%' : '13%',
+                                fontSize: '8.8px',
+                                fontWeight: 800,
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.4px'
+                              }}
+                            >
+                              <span
+                                contentEditable
+                                suppressContentEditableWarning
+                                spellCheck={false}
+                                onBlur={e => updateTableHeader(hIdx, e.currentTarget.textContent)}
+                              >
+                                {hdr}
+                              </span>
+                            </th>
+                          ))}
                         </tr>
                       </thead>
                       <tbody>
                         {docData.ledgerRows.map((row, idx) => {
                           const pill = getStatusPillStyle(row.status);
                           return (
-                            <tr key={row.id} style={{ backgroundColor: idx % 2 === 0 ? '#ffffff' : '#f8fafc' }}>
-                              <td style={{ padding: '5px 7px', border: '1px solid #cbd5e1', fontWeight: 700, color: '#475569' }}>
+                            <tr key={row.id} style={{ backgroundColor: idx % 2 === 0 ? '#ffffff' : '#f8fafc', borderTop: '1px solid #cbd5e1' }}>
+                              <td style={{ padding: '6px 8px', borderRight: '1px solid #e2e8f0', fontWeight: 800, color: '#64748b', fontFamily: 'monospace' }}>
                                 {String(idx + 1).padStart(2, '0')}
                               </td>
-                              <td style={{ padding: '5px 7px', border: '1px solid #cbd5e1', fontWeight: 700, color: '#0f172a' }}>
-                                <span contentEditable suppressContentEditableWarning onBlur={e => updateLedgerRow(idx, 'item', e.currentTarget.textContent)} className="lumixora-doc-editable">
+                              <td style={{ padding: '6px 8px', borderRight: '1px solid #e2e8f0', fontWeight: 700, color: '#0f172a', lineHeight: 1.4 }}>
+                                <div contentEditable suppressContentEditableWarning spellCheck={false} onBlur={e => updateLedgerRow(idx, 'item', e.currentTarget.textContent)} className="lumixora-doc-editable">
                                   {row.item}
-                                </span>
+                                </div>
                               </td>
-                              <td style={{ padding: '5px 7px', border: '1px solid #cbd5e1', color: '#334155' }}>
-                                <span contentEditable suppressContentEditableWarning onBlur={e => updateLedgerRow(idx, 'expected', e.currentTarget.textContent)} className="lumixora-doc-editable">
+                              <td style={{ padding: '6px 8px', borderRight: '1px solid #e2e8f0', color: '#334155', lineHeight: 1.4 }}>
+                                <div contentEditable suppressContentEditableWarning spellCheck={false} onBlur={e => updateLedgerRow(idx, 'expected', e.currentTarget.textContent)} className="lumixora-doc-editable">
                                   {row.expected}
-                                </span>
+                                </div>
                               </td>
-                              <td style={{ padding: '5px 7px', border: '1px solid #cbd5e1', color: '#0f172a' }}>
-                                <span contentEditable suppressContentEditableWarning onBlur={e => updateLedgerRow(idx, 'observed', e.currentTarget.textContent)} className="lumixora-doc-editable">
+                              <td style={{ padding: '6px 8px', borderRight: '1px solid #e2e8f0', color: '#0f172a', lineHeight: 1.4 }}>
+                                <div contentEditable suppressContentEditableWarning spellCheck={false} onBlur={e => updateLedgerRow(idx, 'observed', e.currentTarget.textContent)} className="lumixora-doc-editable">
                                   {row.observed}
-                                </span>
+                                </div>
                               </td>
-                              <td style={{ padding: '5px 6px', border: '1px solid #cbd5e1', textAlign: 'center' }}>
+                              <td style={{ padding: '6px 6px', textAlign: 'center' }}>
                                 <span
                                   contentEditable
                                   suppressContentEditableWarning
+                                  spellCheck={false}
                                   onBlur={e => updateLedgerRow(idx, 'status', e.currentTarget.textContent)}
                                   style={{
                                     display: 'inline-block',
-                                    fontSize: '9px',
+                                    fontSize: '8.8px',
                                     fontWeight: 800,
                                     padding: '2px 7px',
-                                    borderRadius: '999px',
+                                    borderRadius: '4px',
                                     backgroundColor: pill.bg,
                                     color: pill.color,
                                     border: `1px solid ${pill.border}`
@@ -1581,9 +1853,9 @@ export default function NexusDeliverableDocEditor({
 
                   {/* ── SECTION 04: KEY FINDINGS & RECOMMENDATIONS ── */}
                   {(docData.keyFindings && docData.keyFindings.length > 0) && (
-                    <div style={{ marginBottom: '13px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1.5px solid ${accent.hex}`, paddingBottom: '3px', marginBottom: '6px' }}>
-                        <span style={{ fontSize: '11px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: accent.hex }}>
+                    <div style={{ marginBottom: '14px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `2px solid ${accent.hex}`, paddingBottom: '4px', marginBottom: '7px' }}>
+                        <span style={{ fontSize: '10.5px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: '#0f172a' }}>
                           04. Key Findings &amp; Actionable Recommendations
                         </span>
                         <button
@@ -1595,30 +1867,33 @@ export default function NexusDeliverableDocEditor({
                           + Add Point
                         </button>
                       </div>
-                      <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '10.3px', lineHeight: 1.55, color: '#1e293b' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                         {docData.keyFindings.map((finding, idx) => (
-                          <li key={idx} style={{ marginBottom: '3px' }}>
-                            <span contentEditable suppressContentEditableWarning onBlur={e => updateFinding(idx, e.currentTarget.textContent)} className="lumixora-doc-editable">
-                              {finding}
+                          <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '10.2px', lineHeight: 1.5, color: '#1e293b', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '6px 10px' }}>
+                            <span style={{ fontWeight: 800, color: accent.hex, fontFamily: 'monospace', fontSize: '9.5px', marginTop: '1px' }}>
+                              &bull;
                             </span>
-                          </li>
+                            <div contentEditable suppressContentEditableWarning spellCheck={false} onBlur={e => updateFinding(idx, e.currentTarget.textContent)} className="lumixora-doc-editable" style={{ flex: 1 }}>
+                              {finding}
+                            </div>
+                          </div>
                         ))}
-                      </ul>
+                      </div>
                     </div>
                   )}
 
                   {/* ── VISUAL PROOF / SCREENSHOTS ── */}
                   {docData.screenshots.length > 0 && (
-                    <div style={{ marginBottom: '13px' }}>
-                      <div style={{ fontSize: '11px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: accent.hex, borderBottom: `1.5px solid ${accent.hex}`, paddingBottom: '3px', marginBottom: '6px' }}>
+                    <div style={{ marginBottom: '14px' }}>
+                      <div style={{ fontSize: '10.5px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: '#0f172a', borderBottom: `2px solid ${accent.hex}`, paddingBottom: '4px', marginBottom: '7px' }}>
                         {(docData.keyFindings?.length > 0 ? '05' : '04')}. Annotated Visual Proof &amp; Screenshots
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
                         {docData.screenshots.map((img, i) => (
-                          <div key={img.id} style={{ border: '1px solid #cbd5e1', borderRadius: '6px', padding: '6px', backgroundColor: '#f8fafc' }}>
-                            <img src={img.dataUrl} alt={img.caption} style={{ width: '100%', maxHeight: '135px', objectFit: 'contain', borderRadius: '4px', marginBottom: '4px' }} />
-                            <div style={{ fontSize: '9.2px', fontWeight: 700, color: '#334155', textAlign: 'center' }}>
-                              Figure {i + 1}: <span contentEditable suppressContentEditableWarning onBlur={e => updateScreenshotCaption(img.id, e.currentTarget.textContent)} className="lumixora-doc-editable">{img.caption}</span>
+                          <div key={img.id} style={{ border: '1px solid #cbd5e1', borderRadius: '4px', padding: '6px', backgroundColor: '#f8fafc' }}>
+                            <img src={img.dataUrl} alt={img.caption} style={{ width: '100%', maxHeight: '135px', objectFit: 'contain', borderRadius: '3px', marginBottom: '4px' }} />
+                            <div style={{ fontSize: '9px', fontWeight: 700, color: '#334155', textAlign: 'center' }}>
+                              Figure {i + 1}: <span contentEditable suppressContentEditableWarning spellCheck={false} onBlur={e => updateScreenshotCaption(img.id, e.currentTarget.textContent)} className="lumixora-doc-editable">{img.caption}</span>
                             </div>
                           </div>
                         ))}
@@ -1628,33 +1903,34 @@ export default function NexusDeliverableDocEditor({
 
                   {/* ── VERIFIED ARTIFACT LINKS & ATTESTATION ── */}
                   <div>
-                    <div style={{ fontSize: '11px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: accent.hex, borderBottom: `1.5px solid ${accent.hex}`, paddingBottom: '3px', marginBottom: '6px' }}>
+                    <div style={{ fontSize: '10.5px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.9px', color: '#0f172a', borderBottom: `2px solid ${accent.hex}`, paddingBottom: '4px', marginBottom: '7px' }}>
                       {String(4 + (docData.keyFindings?.length > 0 ? 1 : 0) + (docData.screenshots.length > 0 ? 1 : 0)).padStart(2, '0')}. Artifact Links &amp; Authenticity Sign-Off
                     </div>
 
                     {(docData.driveLink || docData.githubLink || docData.supportingLink) && (
-                      <div style={{ fontSize: '10px', color: '#334155', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '5px', padding: '6px 10px', marginBottom: '8px', lineHeight: 1.5 }}>
-                        {docData.driveLink && <div><strong>Google Drive Reference: </strong>{docData.driveLink}</div>}
-                        {docData.githubLink && <div><strong>GitHub Repository / PR: </strong>{docData.githubLink}</div>}
-                        {docData.supportingLink && <div><strong>Supporting Link: </strong>{docData.supportingLink}</div>}
+                      <div style={{ fontSize: '9.8px', color: '#334155', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '6px 10px', marginBottom: '8px', lineHeight: 1.5 }}>
+                        {docData.driveLink && <div><strong style={{ color: '#0f172a' }}>Google Drive PDF Link: </strong>{docData.driveLink}</div>}
+                        {docData.githubLink && <div><strong style={{ color: '#0f172a' }}>GitHub Repository / PR: </strong>{docData.githubLink}</div>}
+                        {docData.supportingLink && <div><strong style={{ color: '#0f172a' }}>Supporting Evidence URL: </strong>{docData.supportingLink}</div>}
                       </div>
                     )}
 
-                    <div style={{ backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderLeft: `4px solid ${accent.hex}`, padding: '8px 12px', borderRadius: '5px', fontSize: '9.8px', color: '#1e293b', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px' }}>
-                      <span contentEditable suppressContentEditableWarning onBlur={e => updateField('attestationText', e.currentTarget.textContent)} className="lumixora-doc-editable">
+                    <div style={{ backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderLeft: `4px solid ${accent.hex}`, padding: '9px 12px', borderRadius: '4px', fontSize: '9.6px', color: '#334155', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '18px' }}>
+                      <div contentEditable suppressContentEditableWarning spellCheck={false} onBlur={e => updateField('attestationText', e.currentTarget.textContent)} className="lumixora-doc-editable" style={{ flex: 1, lineHeight: 1.45 }}>
                         {docData.attestationText}
-                      </span>
-                      <div style={{ textAlign: 'right', minWidth: '160px', flexShrink: 0 }}>
+                      </div>
+                      <div style={{ textAlign: 'right', minWidth: '165px', flexShrink: 0 }}>
                         <div
                           contentEditable
                           suppressContentEditableWarning
+                          spellCheck={false}
                           onBlur={e => updateField('signatureName', e.currentTarget.textContent)}
                           className="lumixora-doc-editable"
-                          style={{ fontWeight: 800, fontSize: '11.5px', color: '#0f172a', borderBottom: '1px solid #64748b', paddingBottom: '2px', marginBottom: '2px' }}
+                          style={{ fontWeight: 800, fontSize: '11.5px', color: '#0f172a', borderBottom: '1px solid #64748b', paddingBottom: '2px', marginBottom: '3px' }}
                         >
                           {docData.signatureName}
                         </div>
-                        <span style={{ fontSize: '8.8px', color: '#64748b' }}>Intern Sign-Off &bull; {docData.submissionDate}</span>
+                        <span style={{ fontSize: '8.5px', color: '#64748b', fontWeight: 600 }}>Intern Sign-Off &bull; {docData.submissionDate}</span>
                       </div>
                     </div>
                   </div>
@@ -1662,8 +1938,8 @@ export default function NexusDeliverableDocEditor({
               </div>
 
               {/* BOTTOM OFFICIAL EVALUATION DESK FOOTER */}
-              <div style={{ backgroundColor: '#f8fafc', borderTop: '1px solid #cbd5e1', padding: '9px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '9px', color: '#475569' }}>
-                <span style={{ fontWeight: 700, color: '#0f172a' }}>
+              <div style={{ backgroundColor: '#0f172a', color: '#cbd5e1', padding: '9px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '8.8px' }}>
+                <span style={{ fontWeight: 700, color: '#ffffff' }}>
                   Evaluation Desk: {docData.reviewer} &bull; Doc {docControlId}
                 </span>
                 <span>
