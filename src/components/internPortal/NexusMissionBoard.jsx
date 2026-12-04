@@ -932,6 +932,17 @@ I confirm that this deliverable represents original, student-conducted engineeri
                   <div className="space-y-1.5" onClick={e => e.stopPropagation()}>
                     <button
                       onClick={() => {
+                        setDocBuilderTask(task);
+                        setDocBuilderOpen(true);
+                      }}
+                      className="w-full py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 border border-emerald-500/30 cursor-pointer transition-all shadow-sm"
+                    >
+                      <Edit3 className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Open Live Doc Builder (This Task)</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
                         setTemplateModalTask(task);
                         setTemplateModalOpen(true);
                       }}
@@ -1056,7 +1067,8 @@ I confirm that this deliverable represents original, student-conducted engineeri
             <button
               type="button"
               onClick={() => {
-                setDocBuilderTask(currentPool[0] || null);
+                const preferredTask = currentPool.find(t => selectedMissions.includes(t.id)) || currentPool[0] || null;
+                setDocBuilderTask(preferredTask);
                 setDocBuilderOpen(true);
               }}
               className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md shadow-emerald-400/20 cursor-pointer transition-all"
@@ -1269,6 +1281,8 @@ I confirm that this deliverable represents original, student-conducted engineeri
               session={session}
               activeRole={activeRole}
               initialTask={docBuilderTask}
+              availableTasks={tasksList}
+              selectedMissionIds={selectedMissions}
               weekNumber={docBuilderTask?.week || selectedSprintWeek}
               onClose={() => setDocBuilderOpen(false)}
             />

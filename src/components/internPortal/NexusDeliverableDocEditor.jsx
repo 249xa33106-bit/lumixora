@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   FileText, Download, Printer, Plus, Trash2, Sparkles,
   ZoomIn, ZoomOut, RotateCcw, Save, Upload, Palette, Link2,
@@ -97,71 +97,127 @@ const TRACK_STARTERS = {
   }
 };
 
-function buildInitialDocState({ session, activeRole, initialTask, weekNumber, blank = false }) {
-  const roleKey = (activeRole?.id === 'content_creation' || activeRole?.id === 'content')
-    ? 'content_creation'
-    : (TRACK_STARTERS[activeRole?.id] ? activeRole.id : 'software_testing');
-  const starter = TRACK_STARTERS[roleKey] || TRACK_STARTERS.software_testing;
-  const todayStr = new Date().toLocaleDateString('en-GB');
-
-  if (blank) {
+function deriveTaskTailoredFields(task, starter, fallbackWeek, blank = false) {
+  if (!task || !task.title) {
     return {
-      roleKey,
-      internName: session?.name || session?.displayName || '[Enter Full Name]',
-      internId: session?.id || '[LMX-B01-XXXX]',
-      college: session?.college || '[College / University]',
-      department: activeRole?.title || starter.trackLabel,
-      sprintWeek: weekNumber || initialTask?.week || initialTask?.sprint || 'Week 01',
-      missionTitle: initialTask?.title || '[Enter Assigned Mission / Task Title]',
-      submissionDate: todayStr,
-      reviewer: 'Founder & Chief Architect — Shaik Sowban',
-      scopeCovered: '[List portals, pages, modules, or campaigns covered]',
-      toolsUsed: '[List frameworks, dev/QA/design/analytics tools used]',
-      problemStatement: initialTask?.description || '[State mission objective and expected deliverables in 2–4 sentences]',
-      executiveSummary: '[Summarize the concrete work you built, tested, researched, or produced in this sprint]',
-      executionSteps: '1. [Step one executed...]\n2. [Step two executed...]\n3. [Verification & documentation completed...]',
-      blockersNotes: '[Note any bugs, edge cases, constraints, or user feedback observed]',
-      ledgerRows: [
-        { id: 'b1', item: '[Deliverable / Test Case 01]', expected: '[Target / Expected Outcome]', observed: '[Observed Result / Metric]', status: 'Pass' },
-        { id: 'b2', item: '[Deliverable / Test Case 02]', expected: '[Target / Expected Outcome]', observed: '[Observed Result / Metric]', status: 'Complete' }
-      ],
-      keyFindings: [
-        '[Key finding or verifiable insight #1]',
-        '[Actionable recommendation or takeaway #2]'
-      ],
-      screenshots: [],
-      driveLink: '',
-      githubLink: '',
-      supportingLink: '',
-      attestationText: 'I hereby confirm that this deliverable represents original, student-conducted work prepared exclusively for Lumixora Batch 01, and all linked evidence is accurate and verifiable.',
-      signatureName: session?.name || session?.displayName || '[Intern Signature]'
+      sprintWeek: fallbackWeek || 'Week 01',
+      missionTitle: blank ? '[Enter Assigned Mission / Task Title]' : 'Weekly Sprint Deliverable Report',
+      deliverablesExpected: 'Verified Deliverable PDF Report (Google Drive Viewer Link)',
+      scopeCovered: blank ? '[List portals, pages, modules, or campaigns covered]' : starter.scopeCovered,
+      toolsUsed: blank ? '[List frameworks, dev/QA/design/analytics tools used]' : starter.toolsUsed,
+      problemStatement: blank ? '[State mission objective and expected deliverables in 2–4 sentences]' : starter.problemStatement,
+      executiveSummary: blank ? '[Summarize the concrete work you built, tested, researched, or produced in this sprint]' : starter.executiveSummary,
+      executionSteps: blank ? '1. [Step one executed...]\n2. [Step two executed...]\n3. [Verification & documentation completed...]' : starter.executionSteps,
+      blockersNotes: blank ? '[Note any bugs, edge cases, constraints, or user feedback observed]' : starter.blockersNotes,
+      ledgerRows: blank
+        ? [
+            { id: 'b1', item: '[Deliverable / Test Case 01]', expected: '[Target / Expected Outcome]', observed: '[Observed Result / Metric]', status: 'Pass' },
+            { id: 'b2', item: '[Deliverable / Test Case 02]', expected: '[Target / Expected Outcome]', observed: '[Observed Result / Metric]', status: 'Complete' }
+          ]
+        : starter.ledgerRows.map(r => ({ ...r })),
+      keyFindings: blank
+        ? ['[Key finding or verifiable insight #1]', '[Actionable recommendation or takeaway #2]']
+        : [...starter.keyFindings]
     };
   }
 
+  const taskTitle = String(task.title).trim();
+  const sprintWeek = task.week || task.sprint || fallbackWeek || 'Week 01';
+  const deliverables = String(task.deliverables || task.submissionRequirements || task.deliverable || 'Verified Deliverable PDF Report (Google Drive Link)').trim();
+  const desc = String(task.description || task.tagline || `Complete deliverables for ${taskTitle}.`).trim();
+  const rawSkills = Array.isArray(task.skills)
+    ? task.skills.map(s => String(s).trim()).filter(Boolean)
+    : String(task.skills || '').split(',').map(s => s.trim()).filter(Boolean);
+  const toolsList = rawSkills.length > 0 ? rawSkills.join(', ') : starter.toolsUsed;
+
+  // Extract concise clauses from the task's description to pre-build relevant steps & rows
+  const clauses = desc
+    .replace(/\r?\n/g, '. ')
+    .split(/(?<=[.;])\s+/)
+    .map(c => c.replace(/^[0-9]+[.)]\s*/, '').trim())
+    .filter(c => c.length > 10);
+
+  const step1 = clauses[0] ? `1. Requirement Analysis & Setup: ${clauses[0]}` : `1. Analyzed objective, acceptance criteria, and edge cases for "${taskTitle}".`;
+  const step2 = clauses[1] ? `2. Core Execution: ${clauses[1]}` : `2. Executed primary tasks using ${toolsList}.`;
+  const step3 = `3. Deliverable Packaging: Compiled verified proof & formatted (${deliverables}) for Founder review.`;
+
+  const shortItem1 = clauses[0] ? (clauses[0].length > 52 ? `${clauses[0].slice(0, 49)}...` : clauses[0]) : `${taskTitle} — Core Execution`;
+  const shortItem2 = clauses[1] ? (clauses[1].length > 52 ? `${clauses[1].slice(0, 49)}...` : clauses[1]) : (rawSkills[0] ? `${rawSkills[0]} Validation` : 'Technical Quality & Edge Cases');
+  const shortDeliv = deliverables.length > 52 ? `${deliverables.slice(0, 49)}...` : deliverables;
+
+  return {
+    sprintWeek,
+    missionTitle: taskTitle,
+    deliverablesExpected: deliverables,
+    scopeCovered: task.tagline ? `${taskTitle} — ${task.tagline}` : `Dedicated execution for: ${taskTitle}`,
+    toolsUsed: toolsList,
+    problemStatement: desc,
+    executiveSummary: blank
+      ? `[Summarize your completed work for "${taskTitle}" and attach proof covering: ${deliverables}]`
+      : `Executed assigned mission "${taskTitle}" for ${sprintWeek} (${task.estimatedHours || '8-10 hours'} scope). Compiled verified outputs, evidence, and deliverable package: ${deliverables}.`,
+    executionSteps: `${step1}\n${step2}\n${step3}`,
+    blockersNotes: blank
+      ? `[Note any blockers, bugs, constraints, or insights found while working on "${taskTitle}"]`
+      : `Validated requirements against submission deadline (${task.dueDate || 'Sprint End'}) with zero unresolved blockers.`,
+    ledgerRows: [
+      {
+        id: `trow_1_${task.id || '1'}`,
+        item: shortItem1,
+        expected: `Meets core requirements of ${taskTitle}`,
+        observed: blank ? '[Enter verified output / measurement]' : '[Document your completed output / test findings]',
+        status: 'Pass'
+      },
+      {
+        id: `trow_2_${task.id || '2'}`,
+        item: shortItem2,
+        expected: rawSkills.length > 0 ? `Demonstrates ${rawSkills.slice(0, 2).join(' & ')}` : 'Accurate execution & verification',
+        observed: blank ? '[Enter observed verification evidence]' : '[Add specific links, counts, or benchmark logs]',
+        status: 'Complete'
+      },
+      {
+        id: `trow_3_${task.id || '3'}`,
+        item: shortDeliv,
+        expected: `Uploaded to Google Drive (Viewer Access) · Due ${task.dueDate || 'Sprint End'}`,
+        observed: '[Exported PDF & verified accessible sharing link]',
+        status: 'Pass'
+      }
+    ],
+    keyFindings: [
+      `Completed core deliverables for "${taskTitle}" aligned with ${deliverables}.`,
+      rawSkills.length > 0
+        ? `Applied ${rawSkills.join(', ')} — [add your concrete observation or metric here].`
+        : '[Add your primary insight, bug summary, or quantitative metric from this task.]'
+    ]
+  };
+}
+
+function buildInitialDocState({ session, activeRole, initialTask, weekNumber, blank = false }) {
+  const targetRoleId = initialTask?.roleId && initialTask.roleId !== 'all'
+    ? initialTask.roleId
+    : (initialTask?.department || activeRole?.id);
+  const roleKey = (targetRoleId === 'content_creation' || targetRoleId === 'content')
+    ? 'content_creation'
+    : (TRACK_STARTERS[targetRoleId] ? targetRoleId : 'software_testing');
+  const starter = TRACK_STARTERS[roleKey] || TRACK_STARTERS.software_testing;
+  const todayStr = new Date().toLocaleDateString('en-GB');
+  const tailored = deriveTaskTailoredFields(initialTask, starter, weekNumber, blank);
+
   return {
     roleKey,
-    internName: session?.name || session?.displayName || 'Enter Full Name',
-    internId: session?.id || 'LMX-B01-XXXX',
+    taskId: initialTask?.id || '',
+    internName: session?.name || session?.displayName || (blank ? '[Enter Full Name]' : 'Enter Full Name'),
+    internId: session?.id || (blank ? '[LMX-B01-XXXX]' : 'LMX-B01-XXXX'),
     college: session?.college || 'G. Pulla Reddy Engineering College (Autonomous)',
     department: activeRole?.title || starter.trackLabel,
-    sprintWeek: weekNumber || initialTask?.week || initialTask?.sprint || 'Week 01',
-    missionTitle: initialTask?.title || 'Weekly Sprint Deliverable Report',
     submissionDate: todayStr,
     reviewer: 'Founder & Chief Architect — Shaik Sowban',
-    scopeCovered: starter.scopeCovered,
-    toolsUsed: starter.toolsUsed,
-    problemStatement: initialTask?.description || starter.problemStatement,
-    executiveSummary: starter.executiveSummary,
-    executionSteps: starter.executionSteps,
-    blockersNotes: starter.blockersNotes,
-    ledgerRows: starter.ledgerRows.map(r => ({ ...r })),
-    keyFindings: [...starter.keyFindings],
+    ...tailored,
     screenshots: [],
     driveLink: '',
     githubLink: '',
     supportingLink: '',
     attestationText: 'I hereby confirm that this deliverable represents original, student-conducted work prepared exclusively for Lumixora Batch 01, and all linked evidence is accurate and verifiable.',
-    signatureName: session?.name || session?.displayName || 'Intern Signature'
+    signatureName: session?.name || session?.displayName || (blank ? '[Intern Signature]' : 'Intern Signature')
   };
 }
 
@@ -183,34 +239,103 @@ export default function NexusDeliverableDocEditor({
   session,
   activeRole,
   initialTask = null,
+  availableTasks = [],
+  selectedMissionIds = [],
   weekNumber = 'Week 01',
   onApplyToForm,
   onClose
 }) {
-  const storageKey = `lumixora_editable_doc_${session?.id || 'intern'}_${initialTask?.id || 'default'}`;
-
-  const [docData, setDocData] = useState(() => {
+  // Combine prop tasks + cached Founder allotted tasks + initialTask
+  const taskCatalog = useMemo(() => {
+    const map = new Map();
+    let cached = [];
     try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const normalized = {
-          ...buildInitialDocState({ session, activeRole, initialTask, weekNumber }),
-          ...parsed,
-          keyFindings: Array.isArray(parsed.keyFindings) ? parsed.keyFindings : [],
-          screenshots: Array.isArray(parsed.screenshots) ? parsed.screenshots : [],
-          ledgerRows: Array.isArray(parsed.ledgerRows) && parsed.ledgerRows.length > 0 ? parsed.ledgerRows : []
-        };
-        if (initialTask?.title && normalized.missionTitle !== initialTask.title) {
-          normalized.missionTitle = initialTask.title;
-          normalized.sprintWeek = weekNumber || initialTask.week || normalized.sprintWeek;
-          if (initialTask.description) normalized.problemStatement = initialTask.description;
-        }
-        return normalized;
+      const raw = localStorage.getItem('lumixora_cohort_allotted_tasks');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) cached = parsed;
       }
     } catch (_) {}
-    return buildInitialDocState({ session, activeRole, initialTask, weekNumber });
+
+    const allRaw = [
+      ...(initialTask && initialTask.title ? [initialTask] : []),
+      ...(Array.isArray(availableTasks) ? availableTasks : []),
+      ...cached
+    ];
+
+    allRaw.forEach(t => {
+      if (!t || !t.title) return;
+      const key = t.id || t.title;
+      const roleMatch = !t.roleId || t.roleId === 'all' || !activeRole?.id || t.roleId === activeRole.id || t.department === activeRole.id;
+      if (roleMatch && !map.has(key)) {
+        map.set(key, t);
+      }
+    });
+
+    // Selected missions sorted first so intern's own selected tasks are top priority
+    let selectedSet = new Set(Array.isArray(selectedMissionIds) ? selectedMissionIds : []);
+    try {
+      if (selectedSet.size === 0 && session?.id) {
+        const sRaw = localStorage.getItem(`lumixora_selected_missions_${session.id}`);
+        if (sRaw) {
+          const parsedIds = JSON.parse(sRaw);
+          if (Array.isArray(parsedIds)) selectedSet = new Set(parsedIds);
+        }
+      }
+    } catch (_) {}
+
+    return Array.from(map.values())
+      .map(t => ({ ...t, isInternSelected: selectedSet.has(t.id) }))
+      .sort((a, b) => (b.isInternSelected ? 1 : 0) - (a.isInternSelected ? 1 : 0));
+  }, [initialTask, availableTasks, selectedMissionIds, activeRole?.id, session?.id]);
+
+  const [activeTask, setActiveTask] = useState(() => {
+    if (initialTask && initialTask.title) return initialTask;
+    return taskCatalog[0] || null;
   });
+
+  const storageKey = `lumixora_editable_doc_${session?.id || 'intern'}_${activeTask?.id || 'default'}`;
+
+  const loadOrBuildForTask = (targetTask, blank = false) => {
+    const key = `lumixora_editable_doc_${session?.id || 'intern'}_${targetTask?.id || 'default'}`;
+    if (!blank) {
+      try {
+        const saved = localStorage.getItem(key);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          const base = buildInitialDocState({ session, activeRole, initialTask: targetTask, weekNumber });
+          return {
+            ...base,
+            ...parsed,
+            keyFindings: Array.isArray(parsed.keyFindings) ? parsed.keyFindings : base.keyFindings,
+            screenshots: Array.isArray(parsed.screenshots) ? parsed.screenshots : [],
+            ledgerRows: Array.isArray(parsed.ledgerRows) && parsed.ledgerRows.length > 0 ? parsed.ledgerRows : base.ledgerRows
+          };
+        }
+      } catch (_) {}
+    }
+    return buildInitialDocState({ session, activeRole, initialTask: targetTask, weekNumber, blank });
+  };
+
+  const [docData, setDocData] = useState(() => loadOrBuildForTask(activeTask));
+
+  // Sync automatically if parent changes selected/clicked task
+  useEffect(() => {
+    if (initialTask && initialTask.title && (initialTask.id !== activeTask?.id || initialTask.title !== activeTask?.title)) {
+      setActiveTask(initialTask);
+      setDocData(loadOrBuildForTask(initialTask));
+    }
+  }, [initialTask?.id, initialTask?.title]);
+
+  const handleSelectGivenTask = (taskKey) => {
+    const chosen = taskCatalog.find(t => (t.id || t.title) === taskKey) || null;
+    setActiveTask(chosen);
+    setDocData(loadOrBuildForTask(chosen));
+    if (chosen) {
+      setSaveToast(`Format adapted to task: "${chosen.title}"`);
+      setTimeout(() => setSaveToast(''), 2600);
+    }
+  };
 
   const [accent, setAccent] = useState(ACCENT_PRESETS[0]);
   const [fontPreset, setFontPreset] = useState(FONT_PRESETS[0]);
@@ -233,27 +358,32 @@ export default function NexusDeliverableDocEditor({
 
   const applyStarterPreset = (roleKey) => {
     const starter = TRACK_STARTERS[roleKey] || TRACK_STARTERS.software_testing;
+    const tailored = activeTask?.title
+      ? deriveTaskTailoredFields(activeTask, starter, weekNumber, false)
+      : {
+          scopeCovered: starter.scopeCovered,
+          toolsUsed: starter.toolsUsed,
+          problemStatement: starter.problemStatement,
+          executiveSummary: starter.executiveSummary,
+          executionSteps: starter.executionSteps,
+          blockersNotes: starter.blockersNotes,
+          ledgerRows: starter.ledgerRows.map(r => ({ ...r, id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` })),
+          keyFindings: [...starter.keyFindings]
+        };
     setDocData(prev => ({
       ...prev,
       roleKey,
       department: starter.trackLabel,
-      scopeCovered: starter.scopeCovered,
-      toolsUsed: starter.toolsUsed,
-      problemStatement: starter.problemStatement,
-      executiveSummary: starter.executiveSummary,
-      executionSteps: starter.executionSteps,
-      blockersNotes: starter.blockersNotes,
-      ledgerRows: starter.ledgerRows.map(r => ({ ...r, id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` })),
-      keyFindings: [...starter.keyFindings]
+      ...tailored
     }));
-    setSaveToast(`Loaded ${starter.trackLabel} format sample`);
+    setSaveToast(`Loaded ${starter.trackLabel} format${activeTask?.title ? ` for "${activeTask.title}"` : ''}`);
     setTimeout(() => setSaveToast(''), 2400);
   };
 
   const handleClearToGuidedBlanks = () => {
-    if (window.confirm('Clear sample content into guided empty [placeholders] so you can type from scratch?')) {
-      setDocData(buildInitialDocState({ session, activeRole, initialTask, weekNumber, blank: true }));
-      setSaveToast('Cleared to guided placeholders.');
+    if (window.confirm('Clear sample text into guided [placeholders] for this task so you can type from scratch?')) {
+      setDocData(buildInitialDocState({ session, activeRole, initialTask: activeTask, weekNumber, blank: true }));
+      setSaveToast('Cleared to guided placeholders for selected task.');
       setTimeout(() => setSaveToast(''), 2400);
     }
   };
@@ -267,9 +397,9 @@ export default function NexusDeliverableDocEditor({
   };
 
   const handleResetTemplate = () => {
-    if (window.confirm('Reset all document fields back to the starter format?')) {
-      setDocData(buildInitialDocState({ session, activeRole, initialTask, weekNumber }));
-      setSaveToast('Template restored cleanly.');
+    if (window.confirm('Reset document fields back to the starter format for this selected task?')) {
+      setDocData(buildInitialDocState({ session, activeRole, initialTask: activeTask, weekNumber }));
+      setSaveToast('Restored task-specific format cleanly.');
       setTimeout(() => setSaveToast(''), 2400);
     }
   };
@@ -651,6 +781,38 @@ export default function NexusDeliverableDocEditor({
 
         {/* LEFT PANEL: STRUCTURED SECTION EDITOR (5 COLS) */}
         <div className="lg:col-span-5 bg-[#081A1E] border-b lg:border-b-0 lg:border-r border-white/10 p-4 sm:p-5 space-y-4 max-h-[840px] overflow-y-auto custom-scrollbar">
+
+          {/* GIVEN / SELECTED TASK SELECTOR (AUTO-ADAPTS ENTIRE DOCUMENT) */}
+          <div className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-cyan-300 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" />
+                <span>Given / Selected Task Format</span>
+              </span>
+              {activeTask?.isInternSelected && (
+                <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/30">
+                  Selected Mission
+                </span>
+              )}
+            </div>
+            {taskCatalog.length > 0 ? (
+              <select
+                value={activeTask?.id || activeTask?.title || ''}
+                onChange={e => handleSelectGivenTask(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-[#071C20] border border-cyan-500/40 text-xs font-bold text-white focus:outline-none focus:border-cyan-300 cursor-pointer"
+              >
+                {taskCatalog.map((t, idx) => (
+                  <option key={t.id || idx} value={t.id || t.title}>
+                    {t.isInternSelected ? '★ [Selected] ' : '[Given] '}{t.week || t.sprint || 'Week 01'} — {t.title}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="text-[11px] text-slate-300 leading-snug">
+                No tasks posted by Founder yet — enter your task title in Section 1 or choose a track preset below.
+              </p>
+            )}
+          </div>
 
           {/* Starter Kit Presets + Guided Blank Reset */}
           <div className="space-y-2.5">
@@ -1268,6 +1430,14 @@ export default function NexusDeliverableDocEditor({
                         >
                           {docData.problemStatement}
                         </div>
+                        {docData.deliverablesExpected && (
+                          <div style={{ marginTop: '5px', paddingTop: '4px', borderTop: '1px dashed #cbd5e1', fontSize: '9.5px', color: '#0f172a' }}>
+                            <strong>Deliverable Expected: </strong>
+                            <span contentEditable suppressContentEditableWarning onBlur={e => updateField('deliverablesExpected', e.currentTarget.textContent)} className="lumixora-doc-editable" style={{ color: '#475569' }}>
+                              {docData.deliverablesExpected}
+                            </span>
+                          </div>
+                        )}
                       </div>
                       <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '8px 10px' }}>
                         <div style={{ fontSize: '9.5px', fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', marginBottom: '3px' }}>

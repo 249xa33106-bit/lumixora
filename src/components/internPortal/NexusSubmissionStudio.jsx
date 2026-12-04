@@ -639,7 +639,12 @@ export default function NexusSubmissionStudio({
         <NexusDeliverableDocEditor
           session={session}
           activeRole={activeDepartment}
-          initialTask={weeklyTaskPool.find(t => t.id === selectedTaskObjId) || initialTask}
+          initialTask={
+            weeklyTaskPool.find(t => t.id === selectedTaskObjId || t.title === formData.taskTitle) ||
+            weeklyTaskPool[0] ||
+            initialTask
+          }
+          availableTasks={allottedTasks.length > 0 ? allottedTasks : weeklyTaskPool}
           weekNumber={formData.weekNumber}
           onApplyToForm={(synced) => {
             setFormData(prev => ({
@@ -919,6 +924,25 @@ export default function NexusSubmissionStudio({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedTaskObjId(task.id);
+                              updateField('taskTitle', task.title);
+                              setShowDocBuilder(true);
+                            }}
+                            className="px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border transition-all cursor-pointer"
+                            style={{
+                              backgroundColor: 'rgba(16,185,129,0.14)',
+                              borderColor: 'rgba(16,185,129,0.35)',
+                              color: isLightMode ? '#047857' : '#34d399'
+                            }}
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>Edit Task Doc</span>
+                          </button>
+
                           {isAlreadySubmitted ? (
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 flex items-center gap-1">
                               <Check className="w-3 h-3" />
