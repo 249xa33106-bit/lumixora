@@ -2,8 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Send, FileText, CheckCircle2, AlertCircle,
   ExternalLink, Clock, Eye, Check,
-  AlertTriangle, Save, Award,
-  FolderCheck, HelpCircle, Sparkles
+  AlertTriangle, Save, Award, Download,
+  FolderCheck, HelpCircle, Sparkles, Search, Users
 } from 'lucide-react';
 import { notifyFounderInternDeliverable } from '../../services/founderNotificationService';
 
@@ -283,12 +283,21 @@ export default function NexusSubmissionStudio({
     return founderTasks.slice(0, 3);
   }, [allottedTasks, selectedDeptId, formData.weekNumber]);
 
-  // Sync initial task or default selection
+  // Sync initial task or auto-select when department/week pool updates
   useEffect(() => {
     if (initialTask?.title) {
-      setFormData(prev => ({ ...prev, taskTitle: initialTask.title }));
+      if (initialTask.roleId && initialTask.roleId !== 'all') {
+        const match = DEPARTMENTS.find(d => d.id === initialTask.roleId);
+        if (match) setSelectedDeptId(match.id);
+      }
+      if (initialTask.week || initialTask.sprint) {
+        const normW = normalizeWeekLabel(initialTask.week || initialTask.sprint);
+        setFormData(prev => ({ ...prev, weekNumber: normW, taskTitle: initialTask.title }));
+      } else {
+        setFormData(prev => ({ ...prev, taskTitle: initialTask.title }));
+      }
       setSelectedTaskObjId(initialTask.id || '');
-    } else if (weeklyTaskPool.length > 0 && !formData.taskTitle) {
+    } else if (weeklyTaskPool.length > 0 && !weeklyTaskPool.some(t => t.title === formData.taskTitle)) {
       setFormData(prev => ({ ...prev, taskTitle: weeklyTaskPool[0].title }));
       setSelectedTaskObjId(weeklyTaskPool[0].id);
     }
@@ -316,7 +325,38 @@ export default function NexusSubmissionStudio({
   const [saveDraftMessage, setSaveDraftMessage] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [submitSuccess, setSubmitSuccess] = useState(null);
+  const [submittingTask, setSubmittingTask] = useState(false);
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
+
+  // Founder Inbox Mode & Filters
+  const [founderViewMode, setFounderViewMode] = useState(() => (isFounder ? 'inbox' : 'form'));
+  const [inboxSearch, setInboxSearch] = useState('');
+  const [inboxDeptFilter, setInboxDeptFilter] = useState('all');
+  const [inboxStatusFilter, setInboxStatusFilter] = useState('all');
+
+  useEffect(() => {
+    if (isFounder) {
+      setFounderViewMode(prev => prev || 'inbox');
+    } else {
+      setFounderViewMode('form');
+    }
+  }, [isFounder]);
+
+  const filteredSubmissions = useMemo(() => {
+    const q = inboxSearch.trim().toLowerCase();
+    return (submissions || []).filter((sub) => {
+      const deptMatch = inboxDeptFilter === 'all' || sub.department === inboxDeptFilter;
+      const statusNorm = sub.status || 'submitted';
+      const statusMatch = inboxStatusFilter === 'all' || statusNorm === inboxStatusFilter;
+      const searchMatch = !q
+        || (sub.internName || '').toLowerCase().includes(q)
+        || (sub.internId || '').toLowerCase().includes(q)
+        || (sub.internEmail || '').toLowerCase().includes(q)
+        || (sub.taskTitle || sub.title || '').toLowerCase().includes(q)
+        || (sub.id || sub.submissionId || '').toLowerCase().includes(q);
+      return deptMatch && statusMatch && searchMatch;
+    });
+  }, [submissions, inboxSearch, inboxDeptFilter, inboxStatusFilter]);
 
   // Evaluator Review Modal State (For Founder / Mentors)
   const [evaluatingSub, setEvaluatingSub] = useState(null);
@@ -363,8 +403,9 @@ export default function NexusSubmissionStudio({
   };
 
   // Handle Form Submission
-  const handleSubmitTask = (e) => {
+  const handleSubmitTask = async (e) => {
     if (e) e.preventDefault();
+    if (submittingTask) return;
     setSubmitError('');
 
     // Mandatory validations
@@ -401,6 +442,8 @@ export default function NexusSubmissionStudio({
       return;
     }
 
+    setSubmittingTask(true);
+
     // Generate unique verifiable submission ID
     const generatedId = `NEXUS-SUB-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
     const submissionTimestamp = new Date().toISOString();
@@ -434,17 +477,24 @@ export default function NexusSubmissionStudio({
       feedback: 'Awaiting mentor and founder review.'
     };
 
-    // Save submission to state and database
-    if (onSaveSubmission) {
-      onSaveSubmission(newSubmission);
-    } else {
-      try {
+    // Save submission to state and real cloud database
+    try {
+      if (onSaveSubmission) {
+        const result = await onSaveSubmission(newSubmission);
+        if (result && result.ok === false) {
+          setSubmitError(`Could not save to cloud database: ${result.error || 'Please try again.'}`);
+          setSubmittingTask(false);
+          return;
+        }
+      } else {
         const key = `lumixora_intern_submissions_${session?.id || 'guest'}`;
         const existing = JSON.parse(localStorage.getItem(key) || '[]');
         localStorage.setItem(key, JSON.stringify([newSubmission, ...existing]));
-      } catch {
-        // fallback
       }
+    } catch (err) {
+      setSubmitError(err?.message || 'Submission failed. Please try again.');
+      setSubmittingTask(false);
+      return;
     }
 
     // Trigger instant webhook / notification to Founder Shaik Sowban
@@ -466,6 +516,7 @@ export default function NexusSubmissionStudio({
 
     setSubmitSuccess(newSubmission);
     setPreviewModalOpen(false);
+    setSubmittingTask(false);
 
     // Reset non-static fields
     setFormData(prev => ({
@@ -525,8 +576,18 @@ export default function NexusSubmissionStudio({
               Deliverable Submission Studio
             </h1>
             <p className="text-xs sm:text-sm max-w-2xl leading-relaxed" style={{ color: theme.textSecondary }}>
-              Prepare your completed weekly work as a PDF, upload it to Google Drive with accessible viewer permissions, and submit your link here for official evaluation and proof of skill.
+              Download the official editable submission document (.docx), fill in your work &amp; evidence, export it as a PDF, upload it to Google Drive with accessible viewer permissions, and submit your link here for evaluation.
             </p>
+            <div className="pt-1 flex flex-wrap items-center gap-2.5">
+              <a
+                href="./templates/Lumixora_Official_Intern_Submission_Format.docx"
+                download="Lumixora_Official_Intern_Submission_Format.docx"
+                className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#071C20] font-black text-xs inline-flex items-center gap-2 shadow-md shadow-emerald-400/20 cursor-pointer transition-all no-underline"
+              >
+                <Download className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Download Official Submission Format (.docx)</span>
+              </a>
+            </div>
           </div>
 
           {/* Quick Stats: Complete 2 of 3 rule */}
@@ -555,7 +616,7 @@ export default function NexusSubmissionStudio({
                 {isWeekQuotaReached ? 'Sprint Deliverables Completed! 🎉' : 'Complete any 2 of 3 tasks'}
               </p>
               <span className="text-[10px]" style={{ color: theme.textSecondary }}>
-                3 tasks posted &bull; 2 required per week
+                {weeklyTaskPool.length} {weeklyTaskPool.length === 1 ? 'task' : 'tasks'} posted &bull; 2 required per week
               </span>
             </div>
           </div>
@@ -615,7 +676,48 @@ export default function NexusSubmissionStudio({
         </div>
       )}
 
+      {/* ── FOUNDER VIEW SWITCHER (Inbox vs Submission Form) ── */}
+      {isFounder && (
+        <div
+          className="p-2 rounded-2xl border flex flex-wrap items-center justify-between gap-3"
+          style={{ backgroundColor: theme.surface, borderColor: theme.border }}
+        >
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setFounderViewMode('inbox')}
+              className="px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition-all cursor-pointer border"
+              style={{
+                backgroundColor: founderViewMode === 'inbox' ? theme.accentTeal : theme.card,
+                borderColor: founderViewMode === 'inbox' ? theme.accentTeal : theme.border,
+                color: founderViewMode === 'inbox' ? '#071C20' : theme.textPrimary
+              }}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Intern Submissions Inbox ({submissions.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFounderViewMode('form')}
+              className="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer border"
+              style={{
+                backgroundColor: founderViewMode === 'form' ? theme.accentChampagne : theme.card,
+                borderColor: founderViewMode === 'form' ? theme.accentChampagne : theme.border,
+                color: founderViewMode === 'form' ? '#071C20' : theme.textPrimary
+              }}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Intern Submission Form</span>
+            </button>
+          </div>
+          <span className="text-[11px] font-mono px-2" style={{ color: theme.textSecondary }}>
+            Live Cloud Sync • Founder Shaik Sowban View
+          </span>
+        </div>
+      )}
+
       {/* ── MAIN SUBMISSION FORM & DEPARTMENT GUIDELINES SPLIT ── */}
+      {(!isFounder || founderViewMode === 'form') && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
         {/* LEFT COLUMN: 4 SUBMISSION SECTIONS (8 COLS) */}
@@ -1043,7 +1145,8 @@ export default function NexusSubmissionStudio({
                 <span>Sharing instructions</span>
               </h4>
               <ol className="space-y-1.5 list-decimal list-inside text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-                <li>Upload your task PDF to Google Drive.</li>
+                <li>Download &amp; fill the <a href="./templates/Lumixora_Official_Intern_Submission_Format.docx" download="Lumixora_Official_Intern_Submission_Format.docx" className="text-emerald-400 hover:underline font-bold">Official Editable Submission Format (.docx)</a>, then export/save it as a PDF.</li>
+                <li>Upload your completed task PDF to Google Drive.</li>
                 <li>Right-click the file and select <strong>Share</strong>.</li>
                 <li>Change General Access to <strong>Anyone with the link</strong>.</li>
                 <li>Set permission to <strong>Viewer</strong>.</li>
@@ -1181,6 +1284,35 @@ export default function NexusSubmissionStudio({
             </div>
           </section>
 
+            {/* Inline Feedback Near Submit Button so validation errors are never missed */}
+            {submitError && (
+              <div
+                className="p-3.5 rounded-2xl border flex items-center gap-2.5 text-xs font-semibold animate-fade-in"
+                style={{
+                  backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                  borderColor: '#EF4444',
+                  color: '#FCA5A5'
+                }}
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                <span>{submitError}</span>
+              </div>
+            )}
+
+            {submitSuccess && (
+              <div
+                className="p-3.5 rounded-2xl border flex items-center gap-2.5 text-xs font-semibold animate-fade-in"
+                style={{
+                  backgroundColor: 'rgba(24, 184, 172, 0.15)',
+                  borderColor: theme.accentTeal,
+                  color: theme.accentTeal
+                }}
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Submitted! Verification ID: <strong className="font-mono">{submitSuccess.submissionId}</strong></span>
+              </div>
+            )}
+
           {/* ════ SECTION 4: ACTIONS ════ */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-5 rounded-3xl border"
             style={{
@@ -1217,8 +1349,9 @@ export default function NexusSubmissionStudio({
 
               <button
                 type="button"
+                disabled={submittingTask}
                 onClick={handleSubmitTask}
-                className="flex-1 sm:flex-initial px-7 py-3 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg active:scale-95"
+                className="flex-1 sm:flex-initial px-7 py-3 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg active:scale-95 disabled:opacity-60"
                 style={{
                   backgroundColor: theme.accentTeal,
                   color: '#071C20',
@@ -1226,7 +1359,7 @@ export default function NexusSubmissionStudio({
                 }}
               >
                 <Send className="w-4 h-4 stroke-[2.5]" />
-                <span>Submit Task</span>
+                <span>{submittingTask ? 'Submitting...' : 'Submit Task'}</span>
               </button>
             </div>
           </div>
@@ -1330,8 +1463,9 @@ export default function NexusSubmissionStudio({
         </div>
 
       </div>
+      )}
 
-      {/* ── SECTION 5: SUBMISSION HISTORY & AUDIT TRAIL ── */}
+      {/* ── SECTION 5: SUBMISSION HISTORY & FOUNDER REVIEW LEDGER ── */}
       <section
         className="p-6 sm:p-7 rounded-3xl border space-y-5"
         style={{
@@ -1343,10 +1477,12 @@ export default function NexusSubmissionStudio({
           <div className="space-y-1">
             <h3 className="text-base font-bold flex items-center gap-2" style={{ color: theme.textPrimary }}>
               <Clock className="w-4 h-4" style={{ color: theme.accentTeal }} />
-              <span>Submission History & Review Ledger</span>
+              <span>{isFounder ? 'All Batch 01 Intern Submissions & Review Desk' : 'Submission History & Review Ledger'}</span>
             </h3>
             <p className="text-xs" style={{ color: theme.textSecondary }}>
-              Verifiable log of all task submissions with mentor feedback and grading status.
+              {isFounder
+                ? 'Real-time cloud ledger of every intern PDF and GitHub submission across all 4 departments.'
+                : 'Verifiable log of all task submissions with mentor feedback and grading status.'}
             </p>
           </div>
 
@@ -1357,11 +1493,75 @@ export default function NexusSubmissionStudio({
               color: theme.accentChampagne
             }}
           >
-            {submissions.length} Total Submissions
+            {filteredSubmissions.length} {isFounder && filteredSubmissions.length !== submissions.length ? `of ${submissions.length}` : 'Total'} Submissions
           </span>
         </div>
 
-        {submissions.length === 0 ? (
+        {/* Founder KPI Strip & Search/Filter Controls */}
+        {isFounder && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[
+                { label: 'Total Received', val: submissions.length, color: theme.accentTeal },
+                { label: 'Pending Review', val: submissions.filter(s => !s.status || s.status === 'submitted' || s.status === 'under_review').length, color: theme.accentChampagne },
+                { label: 'Approved', val: submissions.filter(s => s.status === 'approved').length, color: '#10B981' },
+                { label: 'Revision Required', val: submissions.filter(s => s.status === 'revision_requested' || s.status === 'revisions').length, color: '#EF4444' }
+              ].map((stat, idx) => (
+                <div
+                  key={idx}
+                  className="p-3 rounded-2xl border flex items-center justify-between"
+                  style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                >
+                  <span className="text-[11px] font-semibold" style={{ color: theme.textSecondary }}>{stat.label}</span>
+                  <span className="text-base font-black font-mono" style={{ color: stat.color }}>{stat.val}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div className="sm:col-span-6 relative">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+                <input
+                  type="text"
+                  value={inboxSearch}
+                  onChange={e => setInboxSearch(e.target.value)}
+                  placeholder="Search intern name, ID (LMX-B01-...), or task title..."
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border text-xs outline-none focus:border-[#18B8AC]"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.textPrimary }}
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <select
+                  value={inboxDeptFilter}
+                  onChange={e => setInboxDeptFilter(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border text-xs font-semibold outline-none focus:border-[#18B8AC]"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.textPrimary }}
+                >
+                  <option value="all" className="bg-slate-900 text-white">All Departments</option>
+                  {DEPARTMENTS.map(d => (
+                    <option key={d.id} value={d.id} className="bg-slate-900 text-white">{d.title}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-3">
+                <select
+                  value={inboxStatusFilter}
+                  onChange={e => setInboxStatusFilter(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border text-xs font-semibold outline-none focus:border-[#18B8AC]"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.textPrimary }}
+                >
+                  <option value="all" className="bg-slate-900 text-white">All Statuses</option>
+                  <option value="submitted" className="bg-slate-900 text-white">Submitted</option>
+                  <option value="under_review" className="bg-slate-900 text-white">Under Review</option>
+                  <option value="approved" className="bg-slate-900 text-white">Approved</option>
+                  <option value="revision_requested" className="bg-slate-900 text-white">Revision Required</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {filteredSubmissions.length === 0 ? (
           <div
             className="p-10 text-center rounded-2xl border border-dashed space-y-2 text-xs"
             style={{
@@ -1371,8 +1571,16 @@ export default function NexusSubmissionStudio({
             }}
           >
             <FileText className="w-8 h-8 mx-auto opacity-40" />
-            <p className="font-semibold" style={{ color: theme.textPrimary }}>No task submissions recorded yet.</p>
-            <p>Select your assigned weekly task above, upload your PDF to Google Drive, and click Submit Task.</p>
+            <p className="font-semibold" style={{ color: theme.textPrimary }}>
+              {submissions.length === 0
+                ? 'No task submissions recorded in the database yet.'
+                : 'No submissions match your current search or filters.'}
+            </p>
+            <p>
+              {isFounder
+                ? 'Submissions from Batch 01 interns will appear here automatically in real time as soon as an intern submits their weekly task PDF.'
+                : 'Select your assigned weekly task above, upload your PDF to Google Drive, and click Submit Task.'}
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: theme.border }}>
@@ -1386,21 +1594,23 @@ export default function NexusSubmissionStudio({
                 }}
               >
                 <tr>
-                  <th className="p-3.5">Submission ID / Task</th>
+                  {isFounder && <th className="p-3.5">Intern</th>}
+                  <th className="p-3.5">Task &amp; Details</th>
                   <th className="p-3.5">Sprint</th>
                   <th className="p-3.5">Department</th>
                   <th className="p-3.5">Deliverable Links</th>
                   <th className="p-3.5">Evaluation Status</th>
-                  <th className="p-3.5">Score & Feedback</th>
+                  <th className="p-3.5">Score &amp; Feedback</th>
                   {isFounder && <th className="p-3.5 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y" style={{ borderColor: theme.border }}>
-                {submissions.map((sub, idx) => {
+                {filteredSubmissions.map((sub, idx) => {
                   const statusColors = {
                     submitted: { bg: 'rgba(24,184,172,0.15)', text: '#18B8AC', label: 'Submitted' },
                     under_review: { bg: 'rgba(245,214,168,0.2)', text: '#F5D6A8', label: 'Under Review' },
                     revision_requested: { bg: 'rgba(239,68,68,0.15)', text: '#EF4444', label: 'Revision Required' },
+                    revisions: { bg: 'rgba(239,68,68,0.15)', text: '#EF4444', label: 'Revision Required' },
                     approved: { bg: 'rgba(16,185,129,0.15)', text: '#10B981', label: 'Approved' }
                   };
                   const currentSt = statusColors[sub.status] || statusColors.submitted;
@@ -1411,8 +1621,21 @@ export default function NexusSubmissionStudio({
                       className="transition-colors hover:bg-white/[0.02]"
                       style={{ color: theme.textPrimary }}
                     >
-                      <td className="p-3.5 space-y-0.5">
-                        <span className="font-bold block truncate max-w-xs">{sub.taskTitle || sub.title || 'Weekly Sprint Task'}</span>
+                      {isFounder && (
+                        <td className="p-3.5 space-y-0.5 whitespace-nowrap">
+                          <span className="font-bold block">{sub.internName || 'Intern Scholar'}</span>
+                          <span className="text-[10px] font-mono block" style={{ color: theme.accentTeal }}>
+                            {sub.internId || 'LMX-B01'}
+                          </span>
+                        </td>
+                      )}
+                      <td className="p-3.5 space-y-0.5 max-w-xs">
+                        <span className="font-bold block truncate">{sub.taskTitle || sub.title || 'Weekly Sprint Task'}</span>
+                        {sub.workDescription && (
+                          <p className="text-[10px] line-clamp-1" style={{ color: theme.textSecondary }}>
+                            {sub.workDescription}
+                          </p>
+                        )}
                         <span className="text-[10px] font-mono opacity-60 block">{sub.id || sub.submissionId}</span>
                       </td>
                       <td className="p-3.5 text-[11px] font-mono whitespace-nowrap" style={{ color: theme.accentChampagne }}>

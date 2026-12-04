@@ -6,8 +6,19 @@ import {
   Copy, X, Lock, Flame, Compass, Target, BookmarkCheck, Plus, Edit3, Trash2,
   GitBranch, UploadCloud
 } from 'lucide-react';
-import { db } from '../../config/firebase';
-import { setDoc, doc, deleteDoc } from 'firebase/firestore';
+import {
+  getCachedAllottedTasks,
+  saveAllottedTaskToDb,
+  deleteAllottedTaskFromDb
+} from '../../services/internTasksService';
+
+const DEPARTMENT_TABS = [
+  { id: 'all', label: 'All Departments' },
+  { id: 'software_testing', label: 'Software Testing' },
+  { id: 'research', label: 'Research' },
+  { id: 'marketing', label: 'Marketing' },
+  { id: 'content_creation', label: 'Content Creation' }
+];
 
 const normalizeWeekLabel = (w) => {
   const str = String(w || 'Week 01').trim();
@@ -31,6 +42,7 @@ export default function NexusMissionBoard({
   allottedTasks = [],
   submissions = [],
   onOpenSubmitModal,
+  onSelectRole,
   isFounder: propIsFounder
 }) {
   // Founder check (Recognizes all founder credentials & passed prop)
@@ -60,45 +72,32 @@ export default function NexusMissionBoard({
   ];
 
   const [selectedSprintWeek, setSelectedSprintWeek] = useState('Week 01');
+  const [selectedDeptFilter, setSelectedDeptFilter] = useState(() => activeRole?.id || 'software_testing');
+  const [boardToast, setBoardToast] = useState(null);
 
-  // Real tasks state (Synced with localStorage and prop)
+  useEffect(() => {
+    if (activeRole?.id && selectedDeptFilter !== 'all') {
+      setSelectedDeptFilter(activeRole.id);
+    }
+  }, [activeRole?.id]);
+
+  // Real tasks state (Synced with Firestore/prop + localStorage cache)
   const [tasksList, setTasksList] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lumixora_cohort_allotted_tasks');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (_) {}
-    return Array.isArray(allottedTasks) ? allottedTasks : [];
+    if (Array.isArray(allottedTasks) && allottedTasks.length > 0) return allottedTasks;
+    return getCachedAllottedTasks();
   });
 
-  // Sync when prop updates with non-destructive merge (never wipes local tasks)
+  // Sync whenever parent allottedTasks updates (including creations, edits, and deletions)
   useEffect(() => {
-    if (Array.isArray(allottedTasks) && allottedTasks.length > 0) {
-      setTasksList(prevList => {
-        const map = new Map();
-        (Array.isArray(prevList) ? prevList : []).forEach(t => {
-          if (t && t.id) map.set(t.id, t);
-        });
-        allottedTasks.forEach(t => {
-          if (t && t.id) {
-            const existing = map.get(t.id);
-            map.set(t.id, existing ? { ...existing, ...t } : t);
-          }
-        });
-        return Array.from(map.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      });
+    if (Array.isArray(allottedTasks)) {
+      setTasksList(allottedTasks);
     }
   }, [allottedTasks]);
 
   // Listen to window storage updates for instant cross-tab sync
   useEffect(() => {
     const handleStorage = () => {
-      try {
-        const saved = localStorage.getItem('lumixora_cohort_allotted_tasks');
-        if (saved) setTasksList(JSON.parse(saved));
-      } catch (_) {}
+      setTasksList(getCachedAllottedTasks());
     };
     window.addEventListener('storage', handleStorage);
     window.addEventListener('lumixora_tasks_updated', handleStorage);
@@ -108,16 +107,22 @@ export default function NexusMissionBoard({
     };
   }, []);
 
-  // Filter tasks for active department and selected sprint week
+  const effectiveDeptId = isFounder ? selectedDeptFilter : (activeRole?.id || 'software_testing');
+
+  // Filter tasks for active department (or All Departments for Founder) and selected sprint week
   const currentPool = useMemo(() => {
     const sWeek = normalizeWeekLabel(selectedSprintWeek);
     return tasksList.filter(t => {
-      const matchDept = !t.roleId || t.roleId === 'all' || t.roleId === activeRole?.id || t.department === activeRole?.id;
+      const matchDept = effectiveDeptId === 'all'
+        || !t.roleId
+        || t.roleId === 'all'
+        || t.roleId === effectiveDeptId
+        || t.department === effectiveDeptId;
       const tWeek = normalizeWeekLabel(t.week || t.sprint || 'Week 01');
       const matchWeek = tWeek === sWeek;
       return matchDept && matchWeek;
     });
-  }, [tasksList, activeRole?.id, selectedSprintWeek]);
+  }, [tasksList, effectiveDeptId, selectedSprintWeek]);
 
   // Selected missions state (persisted per intern)
   const [selectedMissions, setSelectedMissions] = useState(() => {
@@ -514,7 +519,7 @@ I confirm that this deliverable represents original, student-conducted engineeri
     setPostTaskModalOpen(true);
   };
 
-  const handleSaveTask = (e) => {
+  const handleSaveTask = async (e) => {
     e.preventDefault();
     if (!taskForm.title.trim()) return;
 
@@ -523,6 +528,7 @@ I confirm that this deliverable represents original, student-conducted engineeri
       : taskForm.skills;
 
     const normWeek = normalizeWeekLabel(taskForm.week);
+    const targetRoleId = taskForm.roleId || activeRole?.id || 'software_testing';
     let savedTaskObj;
     let updatedTasks;
     if (editingTaskId) {
@@ -531,8 +537,8 @@ I confirm that this deliverable represents original, student-conducted engineeri
           savedTaskObj = {
             ...t,
             ...taskForm,
-            roleId: taskForm.roleId || t.roleId || activeRole?.id || 'software_testing',
-            department: taskForm.roleId || t.department || activeRole?.id || 'software_testing',
+            roleId: targetRoleId,
+            department: targetRoleId,
             week: normWeek,
             skills: skillsArray,
             sprint: normWeek,
@@ -548,8 +554,8 @@ I confirm that this deliverable represents original, student-conducted engineeri
       savedTaskObj = {
         id: `task_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         ...taskForm,
-        roleId: taskForm.roleId || activeRole?.id || 'software_testing',
-        department: taskForm.roleId || activeRole?.id || 'software_testing',
+        roleId: targetRoleId,
+        department: targetRoleId,
         week: normWeek,
         skills: skillsArray,
         sprint: normWeek,
@@ -563,34 +569,102 @@ I confirm that this deliverable represents original, student-conducted engineeri
 
     setTasksList(updatedTasks);
     setSelectedSprintWeek(normWeek);
-    try {
-      localStorage.setItem('lumixora_cohort_allotted_tasks', JSON.stringify(updatedTasks));
-      window.dispatchEvent(new Event('lumixora_tasks_updated'));
-    } catch (_) {}
-    if (savedTaskObj?.id) {
-      try {
-        setDoc(doc(db, 'intern_allotted_tasks', savedTaskObj.id), savedTaskObj, { merge: true }).catch(() => {});
-      } catch (_) {}
+    setSelectedDeptFilter(targetRoleId);
+    if (targetRoleId !== 'all' && onSelectRole) {
+      onSelectRole(targetRoleId);
     }
     setPostTaskModalOpen(false);
+
+    const res = savedTaskObj?.id
+      ? await saveAllottedTaskToDb(savedTaskObj)
+      : { ok: false, error: 'Missing task ID' };
+
+    const deptLabel = DEPARTMENT_TABS.find(d => d.id === targetRoleId)?.label || targetRoleId;
+    if (res.ok) {
+      setBoardToast({
+        type: 'success',
+        message: `Task "${savedTaskObj.title}" saved to database (${deptLabel} • ${normWeek}).`
+      });
+    } else {
+      setBoardToast({
+        type: 'error',
+        message: `Saved locally, but cloud database sync failed: ${res.error}`
+      });
+    }
+    setTimeout(() => setBoardToast(null), 5000);
   };
 
-  const handleDeleteTask = (taskId) => {
+  const handleDeleteTask = async (taskId) => {
     if (window.confirm('Delete this mission?')) {
       const updated = tasksList.filter(t => t.id !== taskId);
       setTasksList(updated);
-      try {
-        localStorage.setItem('lumixora_cohort_allotted_tasks', JSON.stringify(updated));
-        window.dispatchEvent(new Event('lumixora_tasks_updated'));
-      } catch (_) {}
-      try {
-        deleteDoc(doc(db, 'intern_allotted_tasks', taskId)).catch(() => {});
-      } catch (_) {}
+      await deleteAllottedTaskFromDb(taskId);
     }
   };
 
   return (
     <div className="space-y-6 animate-fade-in font-sans">
+
+      {/* ── DATABASE SYNC STATUS TOAST ── */}
+      {boardToast && (
+        <div
+          className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-xs font-bold animate-fade-in ${
+            boardToast.type === 'error'
+              ? 'bg-red-500/15 border-red-500/40 text-red-200'
+              : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {boardToast.type === 'error' ? <AlertCircle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
+            <span>{boardToast.message}</span>
+          </div>
+          <button onClick={() => setBoardToast(null)} className="p-1 rounded-lg hover:bg-white/10 cursor-pointer">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* ── FOUNDER DEPARTMENT FILTER STRIP (Switch Departments & See Counts Instantly) ── */}
+      {isFounder && (
+        <div className="p-3 rounded-2xl bg-[#080c16] border border-white/10 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold px-2">
+              Department View:
+            </span>
+            {DEPARTMENT_TABS.map((dept) => {
+              const count = tasksList.filter(t => {
+                if (dept.id === 'all') return true;
+                return t.roleId === dept.id || t.department === dept.id || t.roleId === 'all';
+              }).length;
+              const isActive = effectiveDeptId === dept.id;
+              return (
+                <button
+                  key={dept.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDeptFilter(dept.id);
+                    if (dept.id !== 'all' && onSelectRole) {
+                      onSelectRole(dept.id);
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                    isActive
+                      ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-300'
+                      : 'bg-white/[0.03] border-white/5 text-slate-400 hover:text-white hover:border-white/15'
+                  }`}
+                >
+                  <span>{dept.label}</span>
+                  <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                    count > 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/5 text-slate-500'
+                  }`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       
       {/* ── SPRINT 1–6 TIMELINE ROADMAP BAR ── */}
       <div className="p-4 sm:p-5 rounded-3xl bg-[#080c16] border border-white/10 shadow-xl space-y-3">
@@ -625,7 +699,11 @@ I confirm that this deliverable represents original, student-conducted engineeri
           {SPRINT_ROADMAP.map((sprint) => {
             const isSelected = normalizeWeekLabel(selectedSprintWeek) === sprint.week;
             const sprintTasks = tasksList.filter(t => {
-              const matchDept = !t.roleId || t.roleId === 'all' || t.roleId === activeRole?.id || t.department === activeRole?.id;
+              const matchDept = effectiveDeptId === 'all'
+                || !t.roleId
+                || t.roleId === 'all'
+                || t.roleId === effectiveDeptId
+                || t.department === effectiveDeptId;
               return matchDept && normalizeWeekLabel(t.week || t.sprint || 'Week 01') === sprint.week;
             });
             const sprintTasksCount = sprintTasks.length;
@@ -966,12 +1044,21 @@ I confirm that this deliverable represents original, student-conducted engineeri
                 Official Lumixora Deliverable Submission Template
               </h3>
               <p className="text-xs text-slate-400 max-w-xl mt-0.5">
-                All Batch 01 deliverables must follow the standardized Lumixora startup scaffold. Use this template to document your methodology, attach live artifact links, and detail observed metrics.
+                All Batch 01 deliverables must follow the standardized Lumixora startup scaffold. Download the editable Word / Google Docs (.docx) template below, fill in your work &amp; evidence, export as PDF, and upload to Google Drive.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <a
+              href="./templates/Lumixora_Official_Intern_Submission_Format.docx"
+              download="Lumixora_Official_Intern_Submission_Format.docx"
+              className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md shadow-emerald-400/20 cursor-pointer transition-all no-underline"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Editable Doc (.docx)</span>
+            </a>
+
             <button
               onClick={() => {
                 navigator.clipboard.writeText(generateScaffoldText(currentPool[0] || null));
@@ -981,7 +1068,7 @@ I confirm that this deliverable represents original, student-conducted engineeri
               className="px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-extrabold text-xs flex items-center gap-1.5 shadow-md shadow-cyan-400/20 cursor-pointer transition-all"
             >
               {copiedTemplate ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              <span>{copiedTemplate ? 'Copied Scaffold!' : 'Copy Template Markdown'}</span>
+              <span>{copiedTemplate ? 'Copied Scaffold!' : 'Copy Markdown'}</span>
             </button>
 
             <button
@@ -1108,7 +1195,7 @@ I confirm that this deliverable represents original, student-conducted engineeri
             </div>
 
             {/* Footer Actions */}
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#29494C]">
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-[#29494C]">
               <button
                 type="button"
                 onClick={() => setTemplateModalOpen(false)}
@@ -1116,6 +1203,15 @@ I confirm that this deliverable represents original, student-conducted engineeri
               >
                 Close
               </button>
+
+              <a
+                href="./templates/Lumixora_Official_Intern_Submission_Format.docx"
+                download="Lumixora_Official_Intern_Submission_Format.docx"
+                className="px-5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#071C20] font-black text-xs flex items-center gap-2 shadow-lg shadow-emerald-400/20 cursor-pointer transition-all no-underline"
+              >
+                <Download className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Download Editable Doc (.docx)</span>
+              </a>
 
               <button
                 type="button"
