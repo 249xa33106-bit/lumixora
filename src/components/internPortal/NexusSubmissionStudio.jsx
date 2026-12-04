@@ -2,10 +2,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Send, FileText, CheckCircle2, AlertCircle,
   ExternalLink, Clock, Eye, Check,
-  AlertTriangle, Save, Award, Download,
+  AlertTriangle, Save, Award, Download, Edit3,
   FolderCheck, HelpCircle, Sparkles, Search, Users
 } from 'lucide-react';
 import { notifyFounderInternDeliverable } from '../../services/founderNotificationService';
+import NexusDeliverableDocEditor from './NexusDeliverableDocEditor';
 
 // Standardized Sprint Week Normalizer
 const normalizeWeekLabel = (w) => {
@@ -269,6 +270,7 @@ export default function NexusSubmissionStudio({
 
   // Selected task id among the 3 weekly tasks
   const [selectedTaskObjId, setSelectedTaskObjId] = useState(initialTask?.id || '');
+  const [showDocBuilder, setShowDocBuilder] = useState(false);
 
   // Dynamic 3-Task Pool for selected Department and Week — SHOW ONLY FOUNDER POSTED TASKS
   const weeklyTaskPool = useMemo(() => {
@@ -576,16 +578,25 @@ export default function NexusSubmissionStudio({
               Deliverable Submission Studio
             </h1>
             <p className="text-xs sm:text-sm max-w-2xl leading-relaxed" style={{ color: theme.textSecondary }}>
-              Download the official editable submission document (.docx), fill in your work &amp; evidence, export it as a PDF, upload it to Google Drive with accessible viewer permissions, and submit your link here for evaluation.
+              Build your official deliverable report directly inside our interactive A4 Document Studio (just like Resume Creator), export as PDF, upload to Google Drive with viewer permissions, and submit your link below.
             </p>
-            <div className="pt-1 flex flex-wrap items-center gap-2.5">
+            <div className="pt-1.5 flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowDocBuilder(s => !s)}
+                className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#071C20] font-black text-xs inline-flex items-center gap-2 shadow-md shadow-emerald-400/20 cursor-pointer transition-all"
+              >
+                <Edit3 className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>{showDocBuilder ? 'Hide Live Doc Builder' : 'Open Live Editable Doc Builder'}</span>
+              </button>
+
               <a
                 href="./templates/Lumixora_Official_Intern_Submission_Format.docx"
                 download="Lumixora_Official_Intern_Submission_Format.docx"
-                className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#071C20] font-black text-xs inline-flex items-center gap-2 shadow-md shadow-emerald-400/20 cursor-pointer transition-all no-underline"
+                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs inline-flex items-center gap-2 cursor-pointer transition-all no-underline"
               >
-                <Download className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Download Official Submission Format (.docx)</span>
+                <Download className="w-3.5 h-3.5 text-cyan-300" />
+                <span>Download Blank .docx</span>
               </a>
             </div>
           </div>
@@ -622,6 +633,26 @@ export default function NexusSubmissionStudio({
           </div>
         </div>
       </section>
+
+      {/* ── LIVE EDITABLE SUBMISSION DOC BUILDER (RESUME-STYLE STUDIO) ── */}
+      {showDocBuilder && (
+        <NexusDeliverableDocEditor
+          session={session}
+          activeRole={activeDepartment}
+          initialTask={weeklyTaskPool.find(t => t.id === selectedTaskObjId) || initialTask}
+          weekNumber={formData.weekNumber}
+          onApplyToForm={(synced) => {
+            setFormData(prev => ({
+              ...prev,
+              taskTitle: synced.taskTitle || prev.taskTitle,
+              weekNumber: synced.weekNumber || prev.weekNumber,
+              workDescription: synced.workDescription || prev.workDescription,
+              githubUrl: synced.githubUrl || prev.githubUrl
+            }));
+          }}
+          onClose={() => setShowDocBuilder(false)}
+        />
+      )}
 
       {/* ── SUCCESS NOTICE BANNER ── */}
       {submitSuccess && (

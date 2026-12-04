@@ -11,6 +11,7 @@ import {
   saveAllottedTaskToDb,
   deleteAllottedTaskFromDb
 } from '../../services/internTasksService';
+import NexusDeliverableDocEditor from './NexusDeliverableDocEditor';
 
 const DEPARTMENT_TABS = [
   { id: 'all', label: 'All Departments' },
@@ -200,9 +201,11 @@ export default function NexusMissionBoard({
     return { label: 'Under Review', color: 'text-cyan-400 bg-cyan-500/15 border-cyan-500/30', isSelected: true, sub };
   };
 
-  // ── TEMPLATE GENERATOR MODAL STATE ──
+  // ── TEMPLATE GENERATOR & LIVE DOC BUILDER STATE ──
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [templateModalTask, setTemplateModalTask] = useState(null);
+  const [docBuilderOpen, setDocBuilderOpen] = useState(false);
+  const [docBuilderTask, setDocBuilderTask] = useState(null);
   const [copiedTemplate, setCopiedTemplate] = useState(false);
   const [copiedRich, setCopiedRich] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
@@ -1050,13 +1053,25 @@ I confirm that this deliverable represents original, student-conducted engineeri
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                setDocBuilderTask(currentPool[0] || null);
+                setDocBuilderOpen(true);
+              }}
+              className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md shadow-emerald-400/20 cursor-pointer transition-all"
+            >
+              <Edit3 className="w-4 h-4" />
+              <span>Open Live Doc Builder (Resume-Style)</span>
+            </button>
+
             <a
               href="./templates/Lumixora_Official_Intern_Submission_Format.docx"
               download="Lumixora_Official_Intern_Submission_Format.docx"
-              className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md shadow-emerald-400/20 cursor-pointer transition-all no-underline"
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs flex items-center gap-1.5 border border-white/10 cursor-pointer transition-all no-underline"
             >
-              <Download className="w-4 h-4" />
-              <span>Download Editable Doc (.docx)</span>
+              <Download className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Blank .docx</span>
             </a>
 
             <button
@@ -1204,13 +1219,26 @@ I confirm that this deliverable represents original, student-conducted engineeri
                 Close
               </button>
 
+              <button
+                type="button"
+                onClick={() => {
+                  setTemplateModalOpen(false);
+                  setDocBuilderTask(templateModalTask || currentPool[0] || null);
+                  setDocBuilderOpen(true);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#071C20] font-black text-xs flex items-center gap-2 shadow-lg shadow-emerald-400/20 cursor-pointer transition-all"
+              >
+                <Edit3 className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Open Live Editable Doc Builder</span>
+              </button>
+
               <a
                 href="./templates/Lumixora_Official_Intern_Submission_Format.docx"
                 download="Lumixora_Official_Intern_Submission_Format.docx"
-                className="px-5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#071C20] font-black text-xs flex items-center gap-2 shadow-lg shadow-emerald-400/20 cursor-pointer transition-all no-underline"
+                className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs flex items-center gap-2 cursor-pointer transition-all no-underline"
               >
-                <Download className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Download Editable Doc (.docx)</span>
+                <Download className="w-3.5 h-3.5 text-cyan-300" />
+                <span>Blank .docx</span>
               </a>
 
               <button
@@ -1229,6 +1257,21 @@ I confirm that this deliverable represents original, student-conducted engineeri
                 <span>Proceed to Submission Studio</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── LIVE RESUME-STYLE DELIVERABLE DOC BUILDER MODAL ── */}
+      {docBuilderOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md animate-fade-in">
+          <div className="w-full max-w-7xl max-h-[95vh] overflow-y-auto custom-scrollbar">
+            <NexusDeliverableDocEditor
+              session={session}
+              activeRole={activeRole}
+              initialTask={docBuilderTask}
+              weekNumber={docBuilderTask?.week || selectedSprintWeek}
+              onClose={() => setDocBuilderOpen(false)}
+            />
           </div>
         </div>
       )}
