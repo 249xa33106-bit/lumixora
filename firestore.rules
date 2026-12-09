@@ -182,5 +182,22 @@ service cloud.firestore {
     match /club_memberships/{membershipId} {
       allow read, write, create, update, delete: if true;
     }
+
+    // Lumixora Nexus Intern Innovation Workspace (Allotted Tasks, Submissions, Directives & Config)
+    match /intern_allotted_tasks/{taskId} {
+      allow read, write, create, update, delete: if true;
+    }
+    match /intern_submissions/{subId} {
+      allow read, write, create, update, delete: if true;
+    }
+    match /intern_department_directives/{dirId} {
+      allow read, write, create, update, delete: if true;
+    }
+    match /intern_portal_config/{docId} {
+      allow read, write, create, update, delete: if true;
+    }
+    match /intern_roster/{internId} {
+      allow read, write, create, update, delete: if true;
+    }
   }
 }

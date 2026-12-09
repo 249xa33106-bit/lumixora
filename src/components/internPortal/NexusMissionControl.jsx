@@ -1,25 +1,33 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Sparkles, Calendar, ArrowRight, Award,
   TrendingUp, Users, Send,
   Video, ChevronRight, Compass, Check,
   Plus, X, MessageSquare, Play, Layers,
-  ChevronDown, Box, CheckSquare, Square
+  ChevronDown, Box, CheckSquare, Square, Edit3, Trash2
 } from 'lucide-react';
 import Lumixora3DEmblemCanvas from './Lumixora3DEmblemCanvas';
+import {
+  DEFAULT_SPRINT_TIMELINE,
+  getCachedSprintTimeline,
+  saveSprintTimelineToDb,
+  subscribeToSprintTimeline
+} from '../../services/internTasksService';
 
 export default function NexusMissionControl({
   session,
   activeRole,
   onNavigateTab,
-  _allottedTasks = [],
+  allottedTasks = [],
+  allAllottedTasks,
   submissions = [],
   _selectedMissions = [],
   isFounder: propIsFounder,
   onOpenPostTaskModal,
   isLightMode = false,
   _setIsLightMode,
-  onSelectRole
+  onSelectRole,
+  scholarsCount = 20
 }) {
   // Founder identification
   const isFounder = useMemo(() => {
@@ -128,39 +136,76 @@ export default function NexusMissionControl({
   ];
 
   const currentDept = ALL_DEPARTMENTS.find(d => d.id === activeRole?.id) || ALL_DEPARTMENTS[0];
-  const focusTasks = currentDept.focusTasks;
+  
+  // Dynamically derive focus tasks exclusively from Founder-posted allotted tasks
+  const focusTasks = useMemo(() => {
+    const list = (allottedTasks || []).filter(t => {
+      const targetRole = activeRole?.id || 'software_testing';
+      return !t.roleId || t.roleId === 'all' || t.roleId === targetRole || t.department === targetRole;
+    });
+    return list.map(t => ({
+      id: t.id || `task_${t.title}`,
+      title: t.title,
+      priority: t.priority || 'High',
+      priorityColor: t.priority === 'Critical' ? '#EF4444' : t.priority === 'Medium' ? '#18B8AC' : '#F5D6A8',
+      week: t.week || t.sprint || 'Week 01'
+    }));
+  }, [allottedTasks, activeRole?.id]);
 
-  // Real-time timeline calculations (Week 01 starts Dec 1, 2026)
-  const timelineStages = [
-    {
-      id: 'allocation',
-      title: 'Task Allocation',
-      date: 'Dec 1',
-      status: 'completed',
-      detail: 'Sprint tasks allotted across all 4 departments'
-    },
-    {
-      id: 'in_progress',
-      title: 'In Progress',
-      date: 'Dec 1 – Dec 6',
-      status: 'active',
-      detail: 'Complete 2 out of 3 assigned deliverables'
-    },
-    {
-      id: 'submission',
-      title: 'Submission',
-      date: 'Dec 6',
-      status: submittedCount >= 2 ? 'completed' : 'upcoming',
-      detail: 'Deliverable links submitted to review vault'
-    },
-    {
-      id: 'evaluation',
-      title: 'Evaluation',
-      date: 'Dec 7',
-      status: completedCount >= 2 ? 'completed' : 'upcoming',
-      detail: 'Founder Shaik Sowban rubric assessment & score'
+  // Real-time Editable Sprint Timeline (persisted in Firestore `intern_portal_config/sprint_timeline`)
+  const [sprintTimeline, setSprintTimeline] = useState(() => getCachedSprintTimeline());
+  const [editTimelineOpen, setEditTimelineOpen] = useState(false);
+  const [timelineDraft, setTimelineDraft] = useState(() => getCachedSprintTimeline());
+  const [timelineSaving, setTimelineSaving] = useState(false);
+  const [timelineSaveStatus, setTimelineSaveStatus] = useState('');
+
+  useEffect(() => {
+    const unsub = subscribeToSprintTimeline((cloudConfig) => {
+      setSprintTimeline(cloudConfig);
+    });
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
+
+  const handleOpenEditTimeline = () => {
+    setTimelineDraft(JSON.parse(JSON.stringify(sprintTimeline || DEFAULT_SPRINT_TIMELINE)));
+    setTimelineSaveStatus('');
+    setEditTimelineOpen(true);
+  };
+
+  const handleSaveTimeline = async (e) => {
+    e.preventDefault();
+    setTimelineSaving(true);
+    setTimelineSaveStatus('');
+    setSprintTimeline(timelineDraft);
+    const res = await saveSprintTimelineToDb(timelineDraft);
+    setTimelineSaving(false);
+    if (res.ok) {
+      setEditTimelineOpen(false);
+    } else {
+      setTimelineSaveStatus(`Saved locally, but cloud sync failed: ${res.error}`);
     }
-  ];
+  };
+
+  const timelineStages = useMemo(() => {
+    const stages = Array.isArray(sprintTimeline?.stages) && sprintTimeline.stages.length > 0
+      ? sprintTimeline.stages
+      : DEFAULT_SPRINT_TIMELINE.stages;
+    return stages.map((stage) => {
+      let resolvedStatus = stage.status || 'upcoming';
+      if (resolvedStatus === 'auto') {
+        if (stage.id === 'submission') {
+          resolvedStatus = submittedCount >= 2 ? 'completed' : 'upcoming';
+        } else if (stage.id === 'evaluation') {
+          resolvedStatus = completedCount >= 2 ? 'completed' : 'upcoming';
+        } else {
+          resolvedStatus = 'upcoming';
+        }
+      }
+      return { ...stage, status: resolvedStatus };
+    });
+  }, [sprintTimeline, submittedCount, completedCount]);
 
   // Colors mapping based on theme
   const theme = {
@@ -269,7 +314,7 @@ export default function NexusMissionControl({
           </div>
 
           {/* Right Column: Real 3D Emblem WebGL Experience */}
-          <div className="lg:col-span-5 flex items-center justify-center relative">
+          <div className="lg:col-span-5 flex items-center justify-center relative min-h-[380px]">
             <Lumixora3DEmblemCanvas isLightMode={isLightMode} />
           </div>
         </div>
@@ -309,7 +354,7 @@ export default function NexusMissionControl({
           </div>
           <div className="space-y-0.5">
             <div className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color: theme.textPrimary }}>
-              20
+              {scholarsCount}
             </div>
             <div className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
               Selected Scholars
@@ -372,26 +417,39 @@ export default function NexusMissionControl({
             >
               <Calendar className="w-5 h-5" />
             </div>
-            <span
-              className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider"
-              style={{
-                backgroundColor: isLightMode ? 'rgba(14,132,123,0.15)' : 'rgba(24,184,172,0.2)',
-                color: theme.accentTeal,
-                border: `1px solid ${theme.accentTeal}`
-              }}
-            >
-              Live
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span
+                className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider"
+                style={{
+                  backgroundColor: isLightMode ? 'rgba(14,132,123,0.15)' : 'rgba(24,184,172,0.2)',
+                  color: theme.accentTeal,
+                  border: `1px solid ${theme.accentTeal}`
+                }}
+              >
+                Live
+              </span>
+              {isFounder && (
+                <button
+                  type="button"
+                  onClick={handleOpenEditTimeline}
+                  className="p-1.5 rounded-lg border transition-all cursor-pointer hover:bg-white/10"
+                  style={{ borderColor: theme.border, color: theme.accentChampagne }}
+                  title="Edit Active Sprint & Timeline"
+                >
+                  <Edit3 className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           </div>
           <div className="space-y-0.5">
             <div className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color: theme.textPrimary }}>
-              Week 01
+              {sprintTimeline?.weekLabel || 'Week 01'}
             </div>
             <div className="text-xs font-semibold" style={{ color: theme.textSecondary }}>
               Active Sprint
             </div>
             <div className="text-[11px] font-mono pt-1" style={{ color: theme.textSecondary }}>
-              Dec 1 – Dec 7, 2026
+              {sprintTimeline?.fullDateLabel || 'Dec 1 – Dec 7, 2026'}
             </div>
           </div>
         </div>
@@ -583,43 +641,96 @@ export default function NexusMissionControl({
 
                 {/* Focus Tasks Checklist */}
                 <div className="space-y-2.5">
-                  {focusTasks.map(task => {
-                    const isChecked = Boolean(checkedFocusTasks[task.id]);
-                    return (
-                      <div
-                        key={task.id}
-                        onClick={() => toggleFocusTask(task.id)}
-                        className="p-2.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all hover:bg-white/5"
-                        style={{
-                          backgroundColor: isLightMode ? '#F9FBFA' : '#0D2529',
-                          borderColor: isChecked ? theme.accentTeal : theme.border
-                        }}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {isChecked ? (
-                            <CheckSquare className="w-4 h-4 shrink-0" style={{ color: theme.accentTeal }} />
-                          ) : (
-                            <Square className="w-4 h-4 shrink-0 text-slate-500" />
-                          )}
-                          <span
-                            className={`text-xs font-semibold leading-snug truncate ${isChecked ? 'line-through opacity-60' : ''}`}
-                            style={{ color: theme.textPrimary }}
+                  {focusTasks.length === 0 ? (
+                    <div
+                      className="p-4 rounded-xl border text-center space-y-1.5"
+                      style={{
+                        backgroundColor: isLightMode ? '#F9FBFA' : '#0D2529',
+                        borderColor: theme.border
+                      }}
+                    >
+                      <p className="text-xs font-bold" style={{ color: theme.accentChampagne }}>
+                        No tasks posted for {currentDept.shortTitle} yet.
+                      </p>
+                      <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                        {isFounder && Array.isArray(allAllottedTasks) && allAllottedTasks.length > 0
+                          ? `${allAllottedTasks.length} task${allAllottedTasks.length === 1 ? '' : 's'} posted in other departments. Switch department on the left or open Sprints.`
+                          : 'Tasks assigned by the founder will appear here.'}
+                      </p>
+                      {isFounder && (
+                        <div className="flex items-center justify-center gap-2 pt-1 flex-wrap">
+                          <button
+                            onClick={onOpenPostTaskModal}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold cursor-pointer"
+                            style={{ backgroundColor: theme.accentTeal, color: '#071C20' }}
                           >
-                            {task.title}
-                          </span>
+                            <Plus className="w-3 h-3 stroke-[2.5]" />
+                            <span>Post Weekly Task</span>
+                          </button>
+                          {Array.isArray(allAllottedTasks) && allAllottedTasks.length > 0 && (
+                            <button
+                              onClick={() => onNavigateTab('weekly_missions')}
+                              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer hover:bg-white/5"
+                              style={{ borderColor: theme.border, color: theme.accentChampagne }}
+                            >
+                              <span>View All ({allAllottedTasks.length})</span>
+                            </button>
+                          )}
                         </div>
-                        <span
-                          className="px-2 py-0.5 rounded text-[10px] font-mono font-bold shrink-0"
+                      )}
+                    </div>
+                  ) : (
+                    focusTasks.map(task => {
+                      const isChecked = Boolean(checkedFocusTasks[task.id]);
+                      return (
+                        <div
+                          key={task.id}
+                          onClick={() => toggleFocusTask(task.id)}
+                          className="p-2.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all hover:bg-white/5"
                           style={{
-                            backgroundColor: task.priority === 'High' ? 'rgba(245,214,168,0.2)' : 'rgba(24,184,172,0.2)',
-                            color: task.priority === 'High' ? theme.accentChampagne : theme.accentTeal
+                            backgroundColor: isLightMode ? '#F9FBFA' : '#0D2529',
+                            borderColor: isChecked ? theme.accentTeal : theme.border
                           }}
                         >
-                          {task.priority}
-                        </span>
-                      </div>
-                    );
-                  })}
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {isChecked ? (
+                              <CheckSquare className="w-4 h-4 shrink-0" style={{ color: theme.accentTeal }} />
+                            ) : (
+                              <Square className="w-4 h-4 shrink-0 text-slate-500" />
+                            )}
+                            <span
+                              className={`text-xs font-semibold leading-snug truncate ${isChecked ? 'line-through opacity-60' : ''}`}
+                              style={{ color: theme.textPrimary }}
+                            >
+                              {task.title}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {task.week && (
+                              <span
+                                className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold"
+                                style={{
+                                  backgroundColor: 'rgba(255,255,255,0.06)',
+                                  color: theme.textSecondary
+                                }}
+                              >
+                                {task.week}
+                              </span>
+                            )}
+                            <span
+                              className="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
+                              style={{
+                                backgroundColor: task.priority === 'High' ? 'rgba(245,214,168,0.2)' : 'rgba(24,184,172,0.2)',
+                                color: task.priority === 'High' ? theme.accentChampagne : theme.accentTeal
+                              }}
+                            >
+                              {task.priority}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
 
@@ -696,23 +807,39 @@ export default function NexusMissionControl({
                 </div>
                 <div>
                   <h4 className="text-sm font-bold" style={{ color: theme.textPrimary }}>
-                    Week 01 Sprint
+                    {sprintTimeline?.sprintTitle || 'Week 01 Sprint'}
                   </h4>
                   <span className="text-[11px] font-mono" style={{ color: theme.textSecondary }}>
-                    Dec 1 – Dec 7
+                    {sprintTimeline?.dateRange || 'Dec 1 – Dec 7'}
                   </span>
                 </div>
               </div>
 
-              <span
-                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full"
-                style={{
-                  backgroundColor: isLightMode ? 'rgba(14,132,123,0.1)' : 'rgba(24,184,172,0.15)',
-                  color: theme.accentTeal
-                }}
-              >
-                Sprint 1/6
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span
+                  className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full"
+                  style={{
+                    backgroundColor: isLightMode ? 'rgba(14,132,123,0.1)' : 'rgba(24,184,172,0.15)',
+                    color: theme.accentTeal
+                  }}
+                >
+                  {sprintTimeline?.sprintBadge || 'Sprint 1/6'}
+                </span>
+                {isFounder && (
+                  <button
+                    type="button"
+                    onClick={handleOpenEditTimeline}
+                    className="p-1.5 rounded-lg border transition-all cursor-pointer hover:bg-white/10"
+                    style={{
+                      borderColor: theme.border,
+                      color: theme.accentChampagne
+                    }}
+                    title="Edit Sprint Timeline & Dates"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Vertical Stepper Timeline */}
@@ -911,6 +1038,271 @@ export default function NexusMissionControl({
                 Back to Workspace
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── 6. FOUNDER SPRINT TIMELINE & SCHEDULE EDITOR MODAL ── */}
+      {editTimelineOpen && isFounder && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div
+            className="w-full max-w-2xl rounded-3xl p-6 border shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto custom-scrollbar"
+            style={{
+              backgroundColor: theme.surface,
+              borderColor: theme.border
+            }}
+          >
+            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: theme.border }}>
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="w-9 h-9 rounded-xl flex items-center justify-center"
+                  style={{
+                    backgroundColor: isLightMode ? 'rgba(14,132,123,0.12)' : 'rgba(24,184,172,0.15)',
+                    color: theme.accentTeal
+                  }}
+                >
+                  <Calendar className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black" style={{ color: theme.textPrimary }}>
+                    Edit Sprint Schedule &amp; Timeline
+                  </h3>
+                  <p className="text-[11px]" style={{ color: theme.textSecondary }}>
+                    Changes save to Firestore and sync live to all Batch 01 interns.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditTimelineOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
+                style={{ color: theme.textSecondary }}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveTimeline} className="space-y-4 text-xs">
+              {/* Top Header Fields */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold block" style={{ color: theme.textSecondary }}>Sprint Card Title</label>
+                  <input
+                    type="text"
+                    required
+                    value={timelineDraft.sprintTitle || ''}
+                    onChange={e => setTimelineDraft(prev => ({ ...prev, sprintTitle: e.target.value }))}
+                    placeholder="Week 01 Sprint"
+                    className="w-full px-3 py-2 rounded-xl border outline-none focus:border-[#18B8AC] font-bold"
+                    style={{ backgroundColor: theme.cardInner, borderColor: theme.border, color: theme.textPrimary }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold block" style={{ color: theme.textSecondary }}>Sprint Badge</label>
+                  <input
+                    type="text"
+                    required
+                    value={timelineDraft.sprintBadge || ''}
+                    onChange={e => setTimelineDraft(prev => ({ ...prev, sprintBadge: e.target.value }))}
+                    placeholder="Sprint 1/6"
+                    className="w-full px-3 py-2 rounded-xl border outline-none focus:border-[#18B8AC] font-mono"
+                    style={{ backgroundColor: theme.cardInner, borderColor: theme.border, color: theme.textPrimary }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold block" style={{ color: theme.textSecondary }}>Timeline Date Range</label>
+                  <input
+                    type="text"
+                    required
+                    value={timelineDraft.dateRange || ''}
+                    onChange={e => setTimelineDraft(prev => ({ ...prev, dateRange: e.target.value }))}
+                    placeholder="Dec 1 – Dec 7"
+                    className="w-full px-3 py-2 rounded-xl border outline-none focus:border-[#18B8AC] font-mono"
+                    style={{ backgroundColor: theme.cardInner, borderColor: theme.border, color: theme.textPrimary }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold block" style={{ color: theme.textSecondary }}>Active Week Label (Metric Card)</label>
+                  <input
+                    type="text"
+                    required
+                    value={timelineDraft.weekLabel || ''}
+                    onChange={e => setTimelineDraft(prev => ({ ...prev, weekLabel: e.target.value }))}
+                    placeholder="Week 01"
+                    className="w-full px-3 py-2 rounded-xl border outline-none focus:border-[#18B8AC] font-bold"
+                    style={{ backgroundColor: theme.cardInner, borderColor: theme.border, color: theme.textPrimary }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold block" style={{ color: theme.textSecondary }}>Full Date Subtitle (Metric Card)</label>
+                <input
+                  type="text"
+                  required
+                  value={timelineDraft.fullDateLabel || ''}
+                  onChange={e => setTimelineDraft(prev => ({ ...prev, fullDateLabel: e.target.value }))}
+                  placeholder="Dec 1 – Dec 7, 2026"
+                  className="w-full px-3 py-2 rounded-xl border outline-none focus:border-[#18B8AC] font-mono"
+                  style={{ backgroundColor: theme.cardInner, borderColor: theme.border, color: theme.textPrimary }}
+                />
+              </div>
+
+              {/* Stages Editor */}
+              <div className="space-y-2.5 pt-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-black uppercase tracking-wider text-[11px]" style={{ color: theme.accentTeal }}>
+                    Timeline Stages ({(timelineDraft.stages || []).length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTimelineDraft(prev => ({
+                      ...prev,
+                      stages: [
+                        ...(prev.stages || []),
+                        {
+                          id: `stage_${Date.now()}`,
+                          title: 'New Milestone',
+                          date: 'TBD',
+                          status: 'upcoming',
+                          detail: 'Describe milestone expectations'
+                        }
+                      ]
+                    }))}
+                    className="px-2.5 py-1 rounded-lg font-bold text-[11px] flex items-center gap-1 border cursor-pointer hover:bg-white/5"
+                    style={{ borderColor: theme.accentTeal, color: theme.accentTeal }}
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Add Stage</span>
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {(timelineDraft.stages || []).map((stage, idx) => (
+                    <div
+                      key={stage.id || idx}
+                      className="p-3.5 rounded-2xl border space-y-2.5"
+                      style={{ backgroundColor: theme.cardInner, borderColor: theme.border }}
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                        <div className="sm:col-span-5">
+                          <label className="text-[10px] font-bold block mb-0.5" style={{ color: theme.textSecondary }}>Stage Title</label>
+                          <input
+                            type="text"
+                            required
+                            value={stage.title || ''}
+                            onChange={e => {
+                              const next = [...timelineDraft.stages];
+                              next[idx] = { ...next[idx], title: e.target.value };
+                              setTimelineDraft(prev => ({ ...prev, stages: next }));
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-bold outline-none focus:border-[#18B8AC]"
+                            style={{ backgroundColor: theme.surface, borderColor: theme.border, color: theme.textPrimary }}
+                          />
+                        </div>
+                        <div className="sm:col-span-3">
+                          <label className="text-[10px] font-bold block mb-0.5" style={{ color: theme.textSecondary }}>Date</label>
+                          <input
+                            type="text"
+                            required
+                            value={stage.date || ''}
+                            onChange={e => {
+                              const next = [...timelineDraft.stages];
+                              next[idx] = { ...next[idx], date: e.target.value };
+                              setTimelineDraft(prev => ({ ...prev, stages: next }));
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono outline-none focus:border-[#18B8AC]"
+                            style={{ backgroundColor: theme.surface, borderColor: theme.border, color: theme.textPrimary }}
+                          />
+                        </div>
+                        <div className="sm:col-span-3">
+                          <label className="text-[10px] font-bold block mb-0.5" style={{ color: theme.textSecondary }}>Status</label>
+                          <select
+                            value={stage.status || 'upcoming'}
+                            onChange={e => {
+                              const next = [...timelineDraft.stages];
+                              next[idx] = { ...next[idx], status: e.target.value };
+                              setTimelineDraft(prev => ({ ...prev, stages: next }));
+                            }}
+                            className="w-full px-2 py-1.5 rounded-lg border text-xs outline-none focus:border-[#18B8AC]"
+                            style={{ backgroundColor: theme.surface, borderColor: theme.border, color: theme.textPrimary }}
+                          >
+                            <option value="completed">Completed ✓</option>
+                            <option value="active">Active ●</option>
+                            <option value="upcoming">Upcoming ○</option>
+                            <option value="auto">Auto (Live)</option>
+                          </select>
+                        </div>
+                        <div className="sm:col-span-1 flex justify-end pt-4 sm:pt-3">
+                          {(timelineDraft.stages || []).length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = timelineDraft.stages.filter((_, i) => i !== idx);
+                                setTimelineDraft(prev => ({ ...prev, stages: next }));
+                              }}
+                              className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer"
+                              title="Remove stage"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-bold block mb-0.5" style={{ color: theme.textSecondary }}>Description</label>
+                        <input
+                          type="text"
+                          value={stage.detail || ''}
+                          onChange={e => {
+                            const next = [...timelineDraft.stages];
+                            next[idx] = { ...next[idx], detail: e.target.value };
+                            setTimelineDraft(prev => ({ ...prev, stages: next }));
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none focus:border-[#18B8AC]"
+                          style={{ backgroundColor: theme.surface, borderColor: theme.border, color: theme.textPrimary }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {timelineSaveStatus && (
+                <p className="text-xs font-bold text-amber-400">{timelineSaveStatus}</p>
+              )}
+
+              <div className="flex items-center justify-between pt-3 border-t gap-2 flex-wrap" style={{ borderColor: theme.border }}>
+                <button
+                  type="button"
+                  onClick={() => setTimelineDraft(JSON.parse(JSON.stringify(DEFAULT_SPRINT_TIMELINE)))}
+                  className="px-3 py-2 rounded-xl border text-xs font-bold hover:bg-white/5 cursor-pointer"
+                  style={{ borderColor: theme.border, color: theme.textSecondary }}
+                >
+                  Reset Default
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditTimelineOpen(false)}
+                    className="px-4 py-2 rounded-xl border text-xs font-bold hover:bg-white/5 cursor-pointer"
+                    style={{ borderColor: theme.border, color: theme.textSecondary }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={timelineSaving}
+                    className="px-5 py-2 rounded-xl font-black text-xs cursor-pointer shadow-lg transition-all disabled:opacity-60"
+                    style={{ backgroundColor: theme.accentTeal, color: '#071C20' }}
+                  >
+                    {timelineSaving ? 'Saving...' : 'Save Sprint Timeline'}
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
         </div>
       )}

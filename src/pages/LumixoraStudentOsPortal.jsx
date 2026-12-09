@@ -49,7 +49,7 @@ export default function LumixoraStudentOsPortal({ user, setActiveTab }) {
           </div>
 
           {/* Quick Sub-Portal Mode Pills */}
-          <div className="flex items-center gap-1 overflow-x-auto p-1 rounded-xl bg-black/40 border border-white/5 scrollbar-none">
+          <div className="flex items-center gap-1 overflow-x-auto max-w-full p-1 rounded-xl bg-black/40 border border-white/5 custom-scrollbar">
             {SUB_PORTALS.map(sub => {
               const Icon = sub.icon;
               const isActive = activeSubPortal === sub.id;
@@ -57,7 +57,7 @@ export default function LumixoraStudentOsPortal({ user, setActiveTab }) {
                 <button
                   key={sub.id}
                   onClick={() => setActiveSubPortal(sub.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 cursor-pointer ${
                     isActive
                       ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30 border border-indigo-400/30'
                       : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -92,21 +92,15 @@ export default function LumixoraStudentOsPortal({ user, setActiveTab }) {
         )}
 
         {activeSubPortal === 'journey_map' && (
-          <div className="max-w-7xl mx-auto p-4 sm:p-8">
-            <LumixoraCompassMissionControl user={user} setActiveTab={setActiveTab} />
-          </div>
+          <LumixoraCompassMissionControl user={user} setActiveTab={setActiveTab} initialPillar="journey" />
         )}
 
         {activeSubPortal === 'buildverse' && (
-          <div className="max-w-7xl mx-auto p-4 sm:p-8">
-            <LumixoraCompassMissionControl user={user} setActiveTab={setActiveTab} />
-          </div>
+          <LumixoraCompassMissionControl user={user} setActiveTab={setActiveTab} initialPillar="build" />
         )}
 
         {activeSubPortal === 'campus_shield' && (
-          <div className="max-w-7xl mx-auto p-4 sm:p-8">
-            <LumixoraCompassMissionControl user={user} setActiveTab={setActiveTab} />
-          </div>
+          <LumixoraCompassMissionControl user={user} setActiveTab={setActiveTab} initialPillar="campus" />
         )}
       </div>
     </div>

@@ -21,6 +21,12 @@ export default defineConfig({
         target: 'https://api.groq.com',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/groq-api/, '')
+      },
+      '/lumina-api': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+        ws: true,
+        rewrite: (path) => path.replace(/^\/lumina-api/, '')
       }
     },
     watch: {

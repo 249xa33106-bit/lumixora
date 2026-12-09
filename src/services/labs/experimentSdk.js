@@ -7,7 +7,7 @@
  * and academic lab record generation.
  */
 
-import { getExperimentById } from './labCurriculumCatalog';
+import { getExperimentById } from './labCurriculumCatalog.js';
 import { 
   CircuitSimulationEngine, 
   ChemistrySimulationEngine, 
@@ -16,8 +16,14 @@ import {
   DigitalElectronicsEngine,
   OperatingSystemsEngine,
   FluidMechanicsEngine,
-  ChemistryEDTAEngine
-} from './simulationEngines';
+  ChemistryEDTAEngine,
+  ComputerScienceEngine,
+  DatabaseSystemsEngine,
+  MachineLearningEngine,
+  CivilEngineeringEngine,
+  IoTEmbeddedEngine,
+  CommunicationEngine
+} from './simulationEngines.js';
 
 export const LAB_MODES = {
   GUIDED: 'guided',             // Step-by-step interactive instructions & target highlights
@@ -87,6 +93,30 @@ export class LumixoraExperimentSession {
 
       case 'chemistry_edta':
         result = ChemistryEDTAEngine.solveWaterHardness(this.currentParameters);
+        break;
+
+      case 'cs_search_sorting':
+        result = ComputerScienceEngine.simulateSearch(this.currentParameters);
+        break;
+
+      case 'dbms_sql_queries':
+        result = DatabaseSystemsEngine.executeRelationalQuery(this.currentParameters);
+        break;
+
+      case 'ai_linear_regression':
+        result = MachineLearningEngine.simulateGradientDescent(this.currentParameters);
+        break;
+
+      case 'civil_concrete_slump':
+        result = CivilEngineeringEngine.evaluateSlump(this.currentParameters);
+        break;
+
+      case 'iot_ultrasonic_telemetry':
+        result = IoTEmbeddedEngine.measureUltrasonic(this.currentParameters);
+        break;
+
+      case 'comm_am_modulation':
+        result = CommunicationEngine.simulateAmplitudeModulation(this.currentParameters);
         break;
 
       default:

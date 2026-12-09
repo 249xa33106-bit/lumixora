@@ -6,6 +6,7 @@ import {
   ThumbsUp, ShieldAlert, BookOpen, Layers, CheckSquare
 } from 'lucide-react';
 import { notifyFounder } from '../services/founderNotificationService';
+import { saveInternSubmissionToDb } from '../services/internTasksService';
 
 const LEAD_SIGNATORIES = [
   { name: 'Shaik Sowban', role: 'Founder & CEO', org: 'Lumixora Engineering Council' },
@@ -31,12 +32,31 @@ export default function EvaluatorReviewDrawer({
   intern,
   role,
   onSaveEvaluation,
-  allInterns = []
+  allInterns = [],
+  allSubmissions = [],
+  allTasks = []
 }) {
   const [selectedInternId, setSelectedInternId] = useState(intern?.id || '');
-  const [selectedDeliverableId, setSelectedDeliverableId] = useState(deliverable?.id || '');
+  const [selectedSubmissionOrTaskId, setSelectedSubmissionOrTaskId] = useState(deliverable?.id || '');
   const [reviewStatus, setReviewStatus] = useState('approved'); // 'approved' | 'revisions' | 'rejected'
   const [reviewScore, setReviewScore] = useState(95);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const isFounderDummy = intern?.isFounder || intern?.id === 'LMX-FOUNDER-001';
+    if (isFounderDummy && allInterns.length > 0) {
+      const internWithSub = allInterns.find(cand =>
+        (allSubmissions || []).some(s =>
+          s.internId === cand.id ||
+          s.internId === cand.refId ||
+          (cand.email && s.internEmail && s.internEmail.toLowerCase() === cand.email.toLowerCase())
+        )
+      );
+      setSelectedInternId((internWithSub || allInterns[0]).id);
+    } else if (intern?.id) {
+      setSelectedInternId(intern.id);
+    }
+  }, [isOpen, intern?.id, intern?.isFounder, allInterns, allSubmissions]);
 
   // 4-Pillar Rubric Breakdown State (0-30, 0-30, 0-20, 0-20 = 100 max)
   const [rubricScores, setRubricScores] = useState({
@@ -70,78 +90,138 @@ export default function EvaluatorReviewDrawer({
   const [isSavedSuccess, setIsSavedSuccess] = useState(false);
 
   // Active target intern
-  const activeIntern = (allInterns.length > 0 && selectedInternId) 
+  const activeIntern = (allInterns.length > 0 && selectedInternId)
     ? (allInterns.find(i => i.id === selectedInternId || i.refId === selectedInternId) || intern)
     : intern;
 
-  // Active target deliverable
-  const activeDeliverable = deliverable || (role?.deliverables?.find(d => d.id === selectedDeliverableId) || role?.deliverables?.[0]);
-
-  // Load existing submission for this intern + deliverable
+  // Merge Firestore `allSubmissions` + localStorage submissions for this intern
   const [submission, setSubmission] = useState(null);
+  const [internSubmissions, setInternSubmissions] = useState([]);
 
   useEffect(() => {
-    if (activeIntern?.id && activeDeliverable?.id) {
-      try {
-        const saved = localStorage.getItem(`lumixora_intern_submissions_${activeIntern.id}`);
-        if (saved) {
-          const list = JSON.parse(saved);
-          const found = list.find(s => s.deliverableId === activeDeliverable.id);
-          setSubmission(found || null);
-          if (found) {
-            if (found.status === 'approved' || found.status === 'revisions' || found.status === 'rejected') {
-              setReviewStatus(found.status);
-            }
-            if (found.numericScore || typeof found.score === 'number') {
-              setReviewScore(found.numericScore || found.score);
-            } else if (typeof found.score === 'string' && found.score.includes('/')) {
-              const num = parseInt(found.score.split('/')[0], 10);
-              if (!isNaN(num)) setReviewScore(num);
-            }
-            if (found.feedback) {
-              setLeadFeedback(found.feedback);
-            }
-            if (found.leadSignatory) {
-              setLeadSignatory(found.leadSignatory);
-            }
-          }
-        } else {
-          setSubmission(null);
-        }
-      } catch (_) {}
+    if (!isOpen || !activeIntern) return;
+    const targetIds = new Set([activeIntern.id, activeIntern.refId].filter(Boolean));
+    const targetEmail = (activeIntern.email || '').toLowerCase().trim();
+
+    const cloudMatches = (allSubmissions || []).filter(s => {
+      const idMatch = s.internId && targetIds.has(s.internId);
+      const emailMatch = targetEmail && s.internEmail && s.internEmail.toLowerCase().trim() === targetEmail;
+      return Boolean(idMatch || emailMatch);
+    });
+
+    let localMatches = [];
+    try {
+      const saved = localStorage.getItem(`lumixora_intern_submissions_${activeIntern.id}`);
+      if (saved) localMatches = JSON.parse(saved) || [];
+    } catch {
+      localMatches = [];
     }
-  }, [activeIntern?.id, activeDeliverable?.id, isOpen]);
+
+    const map = new Map();
+    [...localMatches, ...cloudMatches].forEach(s => {
+      if (s && (s.id || s.submissionId)) map.set(s.id || s.submissionId, s);
+    });
+    const combined = Array.from(map.values()).sort((a, b) =>
+      (b.submittedAt || b.serverTimestamp || '').localeCompare(a.submittedAt || a.serverTimestamp || '')
+    );
+    setInternSubmissions(combined);
+
+    const preferredId = deliverable?.id || combined[0]?.id || combined[0]?.deliverableId || '';
+    setSelectedSubmissionOrTaskId(prev => {
+      if (combined.some(s => s.id === prev || s.deliverableId === prev)) return prev;
+      return preferredId;
+    });
+  }, [isOpen, activeIntern?.id, activeIntern?.refId, activeIntern?.email, allSubmissions, deliverable?.id]);
+
+  const roleTasks = (allTasks || []).filter(t => {
+    const rId = activeIntern?.roleId || role?.id;
+    return !t.roleId || t.roleId === 'all' || t.roleId === rId || t.department === rId;
+  });
+
+  // Active target deliverable (submission's task, selected task, or fallback)
+  const matchedSubForSelection = internSubmissions.find(
+    s => s.id === selectedSubmissionOrTaskId || s.deliverableId === selectedSubmissionOrTaskId || s.taskId === selectedSubmissionOrTaskId
+  ) || internSubmissions[0] || null;
+
+  const activeDeliverable = deliverable
+    || roleTasks.find(t => t.id === selectedSubmissionOrTaskId)
+    || (matchedSubForSelection ? {
+        id: matchedSubForSelection.deliverableId || matchedSubForSelection.taskId || matchedSubForSelection.id,
+        title: matchedSubForSelection.taskTitle || matchedSubForSelection.deliverableTitle || 'Weekly Task Submission',
+        sprint: matchedSubForSelection.week || matchedSubForSelection.weekNumber || 'Week 01',
+        dueDate: matchedSubForSelection.submissionDate || ''
+      } : null)
+    || roleTasks[0]
+    || { id: 'weekly-task', title: 'Weekly Sprint Task', sprint: 'Week 01', dueDate: 'Week 01' };
+
+  useEffect(() => {
+    const found = matchedSubForSelection;
+    setSubmission(found || null);
+    if (found) {
+      if (found.status === 'approved' || found.status === 'revisions' || found.status === 'revision_requested' || found.status === 'rejected') {
+        setReviewStatus(found.status === 'revision_requested' ? 'revisions' : found.status);
+      }
+      if (found.numericScore || typeof found.score === 'number') {
+        setReviewScore(found.numericScore || found.score);
+      } else if (typeof found.score === 'string' && found.score.includes('/')) {
+        const num = parseInt(found.score.split('/')[0], 10);
+        if (!isNaN(num)) setReviewScore(num);
+      }
+      if (found.feedback && found.feedback !== 'Awaiting mentor and founder review.') {
+        setLeadFeedback(found.feedback);
+      }
+      if (found.leadSignatory) {
+        setLeadSignatory(found.leadSignatory);
+      }
+    }
+  }, [matchedSubForSelection?.id, isOpen]);
 
   if (!isOpen) return null;
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    if (!activeIntern?.id || !activeDeliverable?.id) return;
+    if (!activeIntern?.id) return;
 
+    const mappedStatus = reviewStatus === 'revisions' ? 'revision_requested' : reviewStatus;
     const updatedSub = {
+      ...(submission || {}),
       id: submission?.id || `sub-${Date.now()}`,
-      deliverableId: activeDeliverable.id,
-      deliverableTitle: activeDeliverable.title,
-      prUrl: submission?.prUrl || '',
-      demoUrl: submission?.demoUrl || '',
-      loomUrl: submission?.loomUrl || '',
-      notes: submission?.notes || '',
-      score: `${reviewScore}/100`,
+      submissionId: submission?.submissionId || submission?.id || `sub-${Date.now()}`,
+      deliverableId: submission?.deliverableId || activeDeliverable?.id || 'weekly-task',
+      taskId: submission?.taskId || activeDeliverable?.id || 'weekly-task',
+      taskTitle: submission?.taskTitle || activeDeliverable?.title || 'Weekly Sprint Task',
+      deliverableTitle: submission?.deliverableTitle || activeDeliverable?.title || 'Weekly Sprint Task',
+      week: submission?.week || submission?.weekNumber || activeDeliverable?.sprint || 'Week 01',
+      weekNumber: submission?.weekNumber || submission?.week || activeDeliverable?.sprint || 'Week 01',
+      department: submission?.department || activeIntern?.roleId || role?.id || 'software_testing',
+      internId: submission?.internId || activeIntern.id,
+      internName: submission?.internName || activeIntern.name,
+      internEmail: submission?.internEmail || activeIntern.email || '',
+      driveUrl: submission?.driveUrl || submission?.pdfUrl || '',
+      pdfUrl: submission?.pdfUrl || submission?.driveUrl || '',
+      githubUrl: submission?.githubUrl || submission?.prUrl || '',
+      workDescription: submission?.workDescription || submission?.notes || '',
+      score: Number(reviewScore),
       numericScore: Number(reviewScore),
       rubricScores: rubricScores,
-      status: reviewStatus,
-      submittedAt: submission?.submittedAt || new Date().toISOString().split('T')[0],
+      status: mappedStatus,
+      submittedAt: submission?.submittedAt || new Date().toISOString(),
       reviewedAt: new Date().toISOString().split('T')[0],
+      evaluatedAt: new Date().toISOString(),
+      evaluatedBy: leadSignatory,
       feedback: leadFeedback.trim() || 'Approved & Signed by Track Lead.',
       leadSignatory: leadSignatory,
       leadRole: LEAD_SIGNATORIES.find(l => l.name.includes(leadSignatory))?.role || 'Track Lead'
     };
 
-    // 1. Update in intern's personal store
+    // 1. Update in Firestore real database
+    await saveInternSubmissionToDb(updatedSub);
+
+    // 2. Update in intern's personal localStorage fallback
     try {
       const saved = localStorage.getItem(`lumixora_intern_submissions_${activeIntern.id}`);
       const list = saved ? JSON.parse(saved) : [];
-      const updatedList = [...list.filter(s => s.deliverableId !== activeDeliverable.id), updatedSub];
+      const updatedList = [...list.filter(s => s.id !== updatedSub.id && s.deliverableId !== updatedSub.deliverableId), updatedSub];
       localStorage.setItem(`lumixora_intern_submissions_${activeIntern.id}`, JSON.stringify(updatedList));
     } catch (_) {}
 
@@ -217,11 +297,33 @@ export default function EvaluatorReviewDrawer({
             </div>
           )}
 
-          {/* Intern Target Profile Card */}
-          <div className="p-4 rounded-2xl bg-[#0e1428] border border-white/10 space-y-2">
-            <span className="text-[10px] uppercase font-mono tracking-wider font-bold text-gray-400 block">
-              Candidate Telemetry
-            </span>
+          {/* Intern Selector + Target Profile Card */}
+          <div className="p-4 rounded-2xl bg-[#0e1428] border border-white/10 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] uppercase font-mono tracking-wider font-bold text-gray-400">
+                Candidate Telemetry
+              </span>
+              {allInterns.length > 0 && (
+                <select
+                  value={activeIntern?.id || ''}
+                  onChange={e => setSelectedInternId(e.target.value)}
+                  className="bg-black/60 border border-white/15 rounded-lg px-2.5 py-1 text-[11px] text-white outline-none focus:border-cyan-400 max-w-[230px]"
+                >
+                  {allInterns.map(cand => {
+                    const count = (allSubmissions || []).filter(s =>
+                      s.internId === cand.id ||
+                      s.internId === cand.refId ||
+                      (cand.email && s.internEmail && s.internEmail.toLowerCase() === cand.email.toLowerCase())
+                    ).length;
+                    return (
+                      <option key={cand.id} value={cand.id}>
+                        {cand.name} ({count} sub{count === 1 ? '' : 's'})
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
+            </div>
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h4 className="text-sm font-black text-white">{activeIntern?.name || 'Intern Candidate'}</h4>
@@ -236,29 +338,51 @@ export default function EvaluatorReviewDrawer({
               </div>
               <div className="text-right">
                 <span className="text-[10px] px-2.5 py-1 rounded-full font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30">
-                  {role?.shortTitle || activeIntern?.roleTitle || 'Internship Track'}
+                  {activeIntern?.roleTitle || role?.shortTitle || 'Internship Track'}
                 </span>
                 <p className="text-[10px] text-gray-400 mt-1">{activeIntern?.college?.split('(')[0]}</p>
               </div>
             </div>
           </div>
 
-          {/* Milestone Deliverable Selector / Summary */}
+          {/* Milestone Deliverable / Submission Selector */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-gray-300 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Milestone Deliverable Under Review</span>
+            <label className="text-xs font-bold text-gray-300 flex items-center justify-between gap-1.5">
+              <span className="flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Submitted Task / Milestone Under Review</span>
+              </span>
+              <span className="text-[10px] font-mono text-cyan-400">
+                {internSubmissions.length} Submitted
+              </span>
             </label>
+
+            {internSubmissions.length > 0 && (
+              <select
+                value={selectedSubmissionOrTaskId}
+                onChange={e => setSelectedSubmissionOrTaskId(e.target.value)}
+                className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-cyan-400"
+              >
+                {internSubmissions.map(sub => (
+                  <option key={sub.id} value={sub.id}>
+                    [{sub.week || sub.weekNumber || 'Week 01'}] {sub.taskTitle || sub.deliverableTitle} ({sub.status || 'submitted'})
+                  </option>
+                ))}
+              </select>
+            )}
+
             <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-1">
               <div className="flex justify-between items-center">
                 <span className="text-[10px] font-mono font-bold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded">
-                  {activeDeliverable?.sprint || 'Sprint 1'}
+                  {submission?.week || submission?.weekNumber || activeDeliverable?.sprint || 'Week 01'}
                 </span>
                 <span className="text-[10px] text-gray-400 font-mono">
-                  Due: {activeDeliverable?.dueDate || '2026-11-25'}
+                  {submission?.id ? `ID: ${submission.id}` : `Due: ${activeDeliverable?.dueDate || 'Active Sprint'}`}
                 </span>
               </div>
-              <h5 className="text-xs font-black text-white mt-1">{activeDeliverable?.title}</h5>
+              <h5 className="text-xs font-black text-white mt-1">
+                {submission?.taskTitle || activeDeliverable?.title}
+              </h5>
             </div>
           </div>
 
@@ -272,62 +396,33 @@ export default function EvaluatorReviewDrawer({
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                 submission ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
               }`}>
-                {submission ? `Submitted on ${submission.submittedAt}` : 'No Submission Yet (Pre-Grading)'}
+                {submission ? `Submitted on ${new Date(submission.submittedAt || submission.submissionDate).toLocaleDateString()}` : 'No Submission Yet'}
               </span>
             </label>
 
             <div className="space-y-2">
-              {/* GitHub Link */}
+              {/* Google Drive PDF Link */}
               <div className="p-3 rounded-xl bg-black/50 border border-white/10 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 truncate">
-                  <span className="text-xs font-bold text-gray-300 shrink-0">GitHub / Repo:</span>
-                  {submission?.prUrl ? (
-                    <a 
-                      href={submission.prUrl} 
-                      target="_blank" 
-                      rel="noreferrer" 
-                      className="text-xs text-cyan-400 underline font-mono truncate hover:text-cyan-300"
-                    >
-                      {submission.prUrl}
-                    </a>
-                  ) : (
-                    <span className="text-xs text-gray-500 italic">Not attached</span>
-                  )}
-                </div>
-                {submission?.prUrl && (
-                  <a 
-                    href={submission.prUrl} 
-                    target="_blank" 
-                    rel="noreferrer" 
-                    className="p-1 rounded bg-white/10 hover:bg-white/20 text-cyan-300 shrink-0"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                )}
-              </div>
-
-              {/* Demo / Live URL */}
-              <div className="p-3 rounded-xl bg-black/50 border border-white/10 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 truncate">
-                  <span className="text-xs font-bold text-gray-300 shrink-0">Live Demo / Figma:</span>
-                  {submission?.demoUrl ? (
-                    <a 
-                      href={submission.demoUrl} 
-                      target="_blank" 
-                      rel="noreferrer" 
+                  <span className="text-xs font-bold text-gray-300 shrink-0">Google Drive PDF:</span>
+                  {(submission?.driveUrl || submission?.pdfUrl) ? (
+                    <a
+                      href={submission.driveUrl || submission.pdfUrl}
+                      target="_blank"
+                      rel="noreferrer"
                       className="text-xs text-emerald-400 underline font-mono truncate hover:text-emerald-300"
                     >
-                      {submission.demoUrl}
+                      {submission.driveUrl || submission.pdfUrl}
                     </a>
                   ) : (
                     <span className="text-xs text-gray-500 italic">Not attached</span>
                   )}
                 </div>
-                {submission?.demoUrl && (
-                  <a 
-                    href={submission.demoUrl} 
-                    target="_blank" 
-                    rel="noreferrer" 
+                {(submission?.driveUrl || submission?.pdfUrl) && (
+                  <a
+                    href={submission.driveUrl || submission.pdfUrl}
+                    target="_blank"
+                    rel="noreferrer"
                     className="p-1 rounded bg-white/10 hover:bg-white/20 text-emerald-300 shrink-0"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -335,42 +430,42 @@ export default function EvaluatorReviewDrawer({
                 )}
               </div>
 
-              {/* Loom Walkthrough Video */}
+              {/* GitHub Link */}
               <div className="p-3 rounded-xl bg-black/50 border border-white/10 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 truncate">
-                  <span className="text-xs font-bold text-gray-300 shrink-0">Loom / Video:</span>
-                  {submission?.loomUrl ? (
-                    <a 
-                      href={submission.loomUrl} 
-                      target="_blank" 
-                      rel="noreferrer" 
-                      className="text-xs text-purple-400 underline font-mono truncate hover:text-purple-300"
+                  <span className="text-xs font-bold text-gray-300 shrink-0">GitHub Contribution:</span>
+                  {(submission?.githubUrl || submission?.prUrl) ? (
+                    <a
+                      href={submission.githubUrl || submission.prUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs text-cyan-400 underline font-mono truncate hover:text-cyan-300"
                     >
-                      {submission.loomUrl}
+                      {submission.githubUrl || submission.prUrl}
                     </a>
                   ) : (
-                    <span className="text-xs text-gray-500 italic">Not attached</span>
+                    <span className="text-xs text-gray-500 italic">Optional — not attached</span>
                   )}
                 </div>
-                {submission?.loomUrl && (
-                  <a 
-                    href={submission.loomUrl} 
-                    target="_blank" 
-                    rel="noreferrer" 
-                    className="p-1 rounded bg-white/10 hover:bg-white/20 text-purple-300 shrink-0"
+                {(submission?.githubUrl || submission?.prUrl) && (
+                  <a
+                    href={submission.githubUrl || submission.prUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-1 rounded bg-white/10 hover:bg-white/20 text-cyan-300 shrink-0"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 )}
               </div>
 
-              {/* Candidate Technical Notes */}
+              {/* Candidate Work Description */}
               <div className="p-3 rounded-xl bg-black/50 border border-white/10 space-y-1">
                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-                  Intern Implementation Notes:
+                  Work Description:
                 </span>
                 <p className="text-xs text-gray-200 leading-relaxed italic">
-                  {submission?.notes || 'No technical notes recorded for this deliverable.'}
+                  {submission?.workDescription || submission?.notes || 'No work description recorded for this task.'}
                 </p>
               </div>
             </div>

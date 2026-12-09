@@ -12,7 +12,17 @@ export default function NexusMeetingsAndPolls({
 }) {
   // Check if current user is Founder Shaik Sowban
   const isFounder = useMemo(() => {
-    return session?.email?.includes('sowban') || session?.role === 'founder' || session?.isFounder === true;
+    const email = (session?.email || '').toLowerCase().trim();
+    const id = (session?.id || '').toLowerCase().trim();
+    return (
+      session?.isFounder === true ||
+      session?.role === 'founder' ||
+      email.includes('sowban') ||
+      email.includes('founder') ||
+      email.includes('249xa33106') ||
+      id.includes('founder') ||
+      id.includes('249xa33106')
+    );
   }, [session]);
 
   // 1. Top Launch Meet Room Link (Founder Configurable)

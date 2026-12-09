@@ -497,9 +497,7 @@ export default function FounderPortal({ user, setActiveTab }) {
             const rawColStr = (parsed.college || u.college || '').trim();
             const rawColLower = rawColStr.toLowerCase();
             let college = '';
-            if (rawColLower.includes('bits') || rawColLower.includes('bheema') || rawColLower.includes('adoni') || userEmailLower.includes('bitsadoni') || userEmailLower.includes('bits.ac') || userEmailLower.includes('bits.edu')) {
-              college = 'Bheema Institute Of Technology & Science';
-            } else if (rawColLower.includes('annamacharya') || rawColLower.includes('aits') || rawColLower.includes('rajampet') || rawColLower === 'au' || userEmailLower.includes('annamacharya') || userEmailLower.includes('aits')) {
+            if (rawColLower.includes('annamacharya') || rawColLower.includes('aits') || rawColLower.includes('rajampet') || rawColLower === 'au' || userEmailLower.includes('annamacharya') || userEmailLower.includes('aits')) {
               college = 'Annamacharya University';
             } else if (rawColLower.includes('ashoka') || userEmailLower.includes('ashoka')) {
               college = "Ashoka Women's Engineering College";
@@ -1161,7 +1159,6 @@ export default function FounderPortal({ user, setActiveTab }) {
 
             const isAuTenant = targetId === 'annamacharya' || targetCode === 'au' || targetShort.includes('rajampet') || targetName.includes('annamacharya');
             const isAshokaTenant = targetId === 'ashoka' || targetCode === 'ashoka' || targetShort.includes('ashoka');
-            const isBitsTenant = targetId === 'bits' || targetCode === 'bits' || targetShort.includes('bits') || targetName.includes('bheema');
             const isSvceTenant = targetId === 'svce' || targetCode === 'svce' || targetShort.includes('svce') || targetName.includes('venkateshwara');
             const isNecTenant = targetId === 'nec' || targetCode === 'nec' || targetShort.includes('nec') || targetName.includes('narayana');
             const isVitApTenant = targetId === 'vitap' || targetCode === 'vit-ap' || targetShort.includes('vit') || targetName.includes('vit-ap') || targetName.includes('vit ap');
@@ -1208,16 +1205,6 @@ export default function FounderPortal({ user, setActiveTab }) {
                 uEmail.includes('annamacharya') || uEmail.includes('aits') ||
                 targetDomains.some(dom => uEmail.endsWith(`@${dom}`))
               );
-            } else if (isBitsTenant) {
-              matchesCollege = Boolean(
-                uCol.includes('bits') || uCol.includes('bheema') || uCol.includes('adoni') ||
-                uRawCol.includes('bits') || uRawCol.includes('bheema') || uRawCol.includes('adoni') ||
-                metaCollege.includes('bits') || metaCollege.includes('bheema') || metaCollege.includes('adoni') ||
-                rawNameCollege.includes('bits') || rawNameCollege.includes('bheema') || rawNameCollege.includes('adoni') ||
-                metaStr.includes('bits') || metaStr.includes('bheema') || metaStr.includes('adoni') ||
-                uEmail.includes('bitsadoni') || uEmail.includes('bits.ac') || uEmail.includes('bits.edu') ||
-                targetDomains.some(dom => dom !== 'gmail.com' && uEmail.endsWith(`@${dom}`))
-              );
             } else if (isSvceTenant) {
               matchesCollege = Boolean(
                 uCol.includes('svce') || uCol.includes('venkateshwara') || uCol.includes('tirupathi') ||
@@ -1244,7 +1231,6 @@ export default function FounderPortal({ user, setActiveTab }) {
                 uCol.includes('mits') || uRawCol.includes('mits') || metaCollege.includes('mits') || rawNameCollege.includes('mits') || metaStr.includes('mits') || uEmail.includes('mits') ||
                 uCol.includes('ashoka') || uRawCol.includes('ashoka') || metaCollege.includes('ashoka') || rawNameCollege.includes('ashoka') || metaStr.includes('ashoka') || uEmail.includes('ashoka') ||
                 uCol.includes('annamacharya') || uRawCol.includes('annamacharya') || metaCollege.includes('annamacharya') || rawNameCollege.includes('annamacharya') || metaStr.includes('annamacharya') || uCol.includes('aits') || uEmail.includes('annamacharya') || uEmail.includes('aits') ||
-                uCol.includes('bits') || uRawCol.includes('bits') || metaCollege.includes('bits') || rawNameCollege.includes('bits') || metaStr.includes('bits') || uCol.includes('bheema') || uEmail.includes('bitsadoni') ||
                 uCol.includes('svce') || uRawCol.includes('svce') || metaCollege.includes('svce') || rawNameCollege.includes('svce') || metaStr.includes('svce') || uCol.includes('venkateshwara') || uEmail.includes('svce') ||
                 uCol.includes('nec') || uRawCol.includes('nec') || metaCollege.includes('nec') || rawNameCollege.includes('nec') || metaStr.includes('nec') || uCol.includes('narayana') || uEmail.includes('nec') ||
                 uCol.includes('vit') || uRawCol.includes('vit') || metaCollege.includes('vit') || rawNameCollege.includes('vit') || metaStr.includes('vitap') || uEmail.includes('vitapstudent') || uEmail.includes('vitap')

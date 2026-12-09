@@ -8,7 +8,8 @@ import {
   ShieldCheck, Brain, Target, ChevronRight, BarChart2, Star, Check,
   BookOpen, Code, Layers, MessageSquare, Play, RotateCcw,
   Copy, CheckCheck, TrendingUp, Zap, Building2, ThumbsUp, Flame,
-  Radio, Compass, Sliders, Activity, CornerDownRight, HelpCircle
+  Radio, Compass, Sliders, Activity, CornerDownRight, HelpCircle,
+  Terminal
 } from 'lucide-react';
 
 // Real-Time Audio Frequency Waveform Visualizer for Realistic Live Immersion

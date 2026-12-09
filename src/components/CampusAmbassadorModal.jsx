@@ -44,7 +44,6 @@ const COLLEGE_OPTIONS = [
   { id: 'rgukt', name: 'Rajiv Gandhi University of Knowledge and Technology RK Valley', short: 'RGUKT RK Valley' },
   { id: 'annamacharya', name: 'Annamacharya University, Rajampet', short: 'AU Rajampet' },
   { id: 'ashoka', name: "Ashoka Women's Engineering College, Kurnool", short: 'Ashoka Kurnool' },
-  { id: 'bits', name: 'Bheema Institute Of Technology & Science, Adoni', short: 'BITS Adoni' },
   { id: 'other', name: 'Other College / University', short: 'Other' }
 ];
 

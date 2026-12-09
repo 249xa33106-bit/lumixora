@@ -1289,6 +1289,53 @@ export const CURRICULUM_SUBJECTS = [
         alternatives: []
       }
     }
+  },
+  {
+    id: 'cse-sem5-iqta',
+    branch: 'CSE',
+    branchesApplicable: ['CSE', 'CSM', 'ECE', 'EEE'],
+    semester: 'Sem 5',
+    semestersApplicable: ['Sem 5'],
+    code: 'IQTA501',
+    name: 'Introduction to Quantum Technologies and Applications (IQTA)',
+    credits: 3,
+    category: 'Open Elective / Emerging Tech',
+    difficulty: 'Hard',
+    scheme: '2023 Scheme',
+    description: 'Comprehensive study of Quantum Mechanics foundations, Qubits & Bloch Sphere, Quantum Gates & Circuits, Entanglement, Quantum Algorithms (Deutsch-Jozsa, Grover, Shor), Quantum Key Distribution (BB84), and Quantum Sensing/Hardware.',
+    syllabus: [
+      'Unit I: Introduction to Quantum Theory and Technology: Transition from classical to quantum physics, Quantum terminology, Wave-particle duality, Heisenberg uncertainty principle, Wave function & physical significance, Schrödinger time-independent wave equation, Superposition, Entanglement, Discrete energy levels, Coherence & Decoherence.',
+      'Unit II: Quantum Bits, Bloch Sphere, Single-Qubit & Multi-Qubit Quantum Logic Gates (Pauli X/Y/Z, Hadamard, Phase, CNOT, Toffoli) & Reversible Computation.',
+      'Unit III: Quantum Entanglement Applications: Quantum Teleportation, Superdense Coding, Bell Inequalities & No-Cloning Theorem.',
+      'Unit IV: Quantum Algorithms & Complexity: Deutsch-Jozsa Algorithm, Quantum Fourier Transform, Grover Search & Introduction to Shor Factoring.',
+      'Unit V: Quantum Communication, QKD (BB84 Protocol), Quantum Hardware Platforms (Superconducting, Trapped Ion, Photonic) & NISQ Error Mitigation.'
+    ],
+    notes: [
+      {
+        id: 'iqta-u1-benchmark',
+        title: 'IQTA Unit I Complete Notes (Theory, Derivations, Diagrams & Solved Numericals)',
+        unit: 'Unit 1',
+        type: 'PDF Document',
+        pages: '17 Pages',
+        author: 'Lumixora Academic Benchmark & Dept. of CSE/Physics',
+        fileUrl: 'https://ykuyzkhhnltjccyzduap.supabase.co/storage/v1/object/public/academic_resources/contributions/1783536363296_Unit_5_Questions.pdf',
+        isVerified: true
+      }
+    ],
+    playlists: {
+      pass: {
+        featured: { title: 'Quantum Computing & IQTA Unit I-V Marathon', channel: 'MIT OpenCourseWare / Qiskit', videos: 14, duration: '9h', lang: 'Eng', level: 'Int', thumbnail: 'https://images.unsplash.com/photo-1635070041078-e363dbe005cb?q=80&w=1000', playlistUrl: 'https://www.youtube.com/watch?v=F_Riqjdh2oM' },
+        alternatives: []
+      },
+      complete: {
+        featured: { title: 'Complete Quantum Information & Mechanics Series', channel: 'Stanford / NPTEL Quantum', videos: 36, duration: '28h', lang: 'Eng', level: 'Int', thumbnail: 'https://images.unsplash.com/photo-1635070041078-e363dbe005cb?q=80&w=1000', playlistUrl: 'https://www.youtube.com/watch?v=F_Riqjdh2oM' },
+        alternatives: []
+      },
+      industry: {
+        featured: { title: 'Qiskit Quantum Programming & Hardware Engineering', channel: 'Qiskit Global', videos: 22, duration: '18h', lang: 'Eng', level: 'Adv', thumbnail: 'https://images.unsplash.com/photo-1635070041078-e363dbe005cb?q=80&w=1000', playlistUrl: 'https://www.youtube.com/watch?v=aROGD2S1r2k' },
+        alternatives: []
+      }
+    }
   }
 ];
 

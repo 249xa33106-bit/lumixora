@@ -59,6 +59,10 @@ export default function CollegeAccessFeeModal({
     setError('');
 
     const raw = manualUtrInput.trim();
+    if (enteredCollege.trim().length < 2) {
+      setUtrError('Please enter your College or University name before verifying payment.');
+      return;
+    }
     if (!raw) {
       setUtrError('Please enter the 12-digit UPI UTR or PhonePe Transaction ID from your payment receipt.');
       return;
@@ -91,9 +95,14 @@ export default function CollegeAccessFeeModal({
 
   const userName = cleanScholarName(user?.name || user?.displayName || 'Student Scholar');
   const userEmail = (user?.email || '').toLowerCase().trim();
-  const collegeName = typeof college === 'string' 
-    ? college 
-    : (college?.name || college?.shortName || user?.college || user?.collegeName || "Academic Partner College");
+  const rawInitialCollege = typeof college === 'string'
+    ? college
+    : (college?.id === 'any-college' ? '' : (college?.name || college?.shortName || user?.college || user?.collegeName || ''));
+  const isGenericCollege =
+    !rawInitialCollege ||
+    /^(any college|all colleges|academic partner college|partner university)/i.test(rawInitialCollege.trim());
+  const [enteredCollege, setEnteredCollege] = useState(isGenericCollege ? '' : rawInitialCollege.trim());
+  const collegeName = (enteredCollege || '').trim() || 'Academic Institution';
 
   // 1. Fetch remote Razorpay key on mount if not in local storage
   useEffect(() => {
@@ -375,6 +384,10 @@ export default function CollegeAccessFeeModal({
    * Directly triggers Razorpay Checkout with Google Pay, PhonePe, Paytm, Cards, NetBanking.
    */
   const handlePayWithRazorpay = async () => {
+    if (enteredCollege.trim().length < 2) {
+      setError('Please enter your College or University name above before paying ₹10.');
+      return;
+    }
     setIsProcessing(true);
     setError('');
 
@@ -640,6 +653,26 @@ export default function CollegeAccessFeeModal({
                   <span className="text-[10px] text-gray-500 block">INR (Incl. GST)</span>
                 </div>
               </div>
+            </div>
+
+            {/* Mandatory College / University Input */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-gray-300 flex items-center justify-between">
+                <span>Your College / University Name <span className="text-rose-400">*</span></span>
+                <span className="text-[10px] text-cyan-400 font-normal">Required for any campus</span>
+              </label>
+              <input
+                type="text"
+                value={enteredCollege}
+                onChange={(e) => {
+                  setEnteredCollege(e.target.value);
+                  setError('');
+                  setUtrError('');
+                }}
+                placeholder="e.g. JNTUA Anantapur, NIT Warangal, VIT Vellore, GPREC..."
+                className="w-full bg-black/50 border border-white/20 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-gray-500 outline-none"
+                required
+              />
             </div>
 
             {/* Error Message */}

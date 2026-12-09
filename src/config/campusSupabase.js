@@ -13,11 +13,11 @@ import { createClient } from '@supabase/supabase-js';
 
 const CAMPUS_PROJECT_URL = 
   import.meta.env.VITE_CAMPUS_SUPABASE_URL || 
-  ''; // Paste new Project URL here if not using .env
+  'https://lkvfkwuapmzevvfdqcsp.supabase.co';
 
 const CAMPUS_ANON_KEY = 
   import.meta.env.VITE_CAMPUS_SUPABASE_ANON_KEY || 
-  ''; // Paste new Project Anon Key here if not using .env
+  'sb_publishable_utsHGNsFjhAgRVzvLVgv-w_dHdN9_ca';
 
 // Create client if credentials exist, otherwise provide safe fallback client
 export const campusSupabase = (CAMPUS_PROJECT_URL && CAMPUS_ANON_KEY)

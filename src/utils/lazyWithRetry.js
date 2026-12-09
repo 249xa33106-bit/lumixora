@@ -8,7 +8,11 @@ import { lazy } from 'react';
 export function lazyWithRetry(componentImport) {
   return lazy(async () => {
     try {
-      return await componentImport();
+      const mod = await componentImport();
+      if (!mod || !mod.default) {
+        throw new Error('Failed to fetch dynamically imported module: missing default export');
+      }
+      return mod;
     } catch (error) {
       if (typeof window !== 'undefined') {
         const errorMsg = (error?.message || error?.toString() || '').toLowerCase();
@@ -16,7 +20,9 @@ export function lazyWithRetry(componentImport) {
           error?.name === 'ChunkLoadError' ||
           errorMsg.includes('failed to fetch dynamically imported module') ||
           errorMsg.includes('loading chunk') ||
-          errorMsg.includes('dynamically imported module');
+          errorMsg.includes('dynamically imported module') ||
+          errorMsg.includes('importing a module script failed') ||
+          errorMsg.includes('unable to preload css');
 
         if (isChunkMismatch) {
           const reloadKey = 'lumixora_chunk_reload_lock';
@@ -26,7 +32,14 @@ export function lazyWithRetry(componentImport) {
           if (!lastReload || (now - parseInt(lastReload, 10)) > 15000) {
             sessionStorage.setItem(reloadKey, now.toString());
             console.warn('[Deployment Sync] Outdated chunk detected. Auto-reloading latest version...');
-            window.location.reload();
+            if ('caches' in window) {
+              caches.keys()
+                .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+                .catch(() => {})
+                .finally(() => window.location.reload());
+            } else {
+              window.location.reload();
+            }
             return new Promise(() => {}); // pause until page reloads
           }
         }

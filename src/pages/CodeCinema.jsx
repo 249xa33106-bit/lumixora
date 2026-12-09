@@ -1973,6 +1973,16 @@ export default function CodeCinema({ setActiveTab, user }) {
         const utterance = new SpeechSynthesisUtterance(effectiveNarration);
         utterance.rate = 1.0 * playbackSpeed;
         utterance.pitch = 1.0;
+        try {
+          const voices = window.speechSynthesis.getVoices();
+          if (voices && voices.length > 0) {
+            const highQualityVoice = voices.find(v => 
+              v.lang.startsWith('en') && 
+              (v.name.includes('Natural') || v.name.includes('Google') || v.name.includes('Samantha') || v.name.includes('Daniel') || v.name.includes('Siri'))
+            ) || voices.find(v => v.lang.startsWith('en'));
+            if (highQualityVoice) utterance.voice = highQualityVoice;
+          }
+        } catch (e) {}
         window.speechSynthesis.speak(utterance);
       }
     } else {

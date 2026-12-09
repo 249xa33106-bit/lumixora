@@ -23,7 +23,16 @@ export async function onRequestPost(context) {
 
   try {
     const body = await context.request.json().catch(() => ({}));
-    const { messages = [], prompt = '', systemInstruction = '', temperature = 0.7, maxTokens = 2048 } = body;
+    const {
+      messages = [],
+      prompt = '',
+      systemInstruction = '',
+      temperature = 0.7,
+      maxTokens = 2048,
+      stream = false,
+      imageBase64 = null,
+      imageMimeType = 'image/png',
+    } = body;
 
     // Resolve credentials from server environment secrets (never exposed to browser)
     const geminiKey = context.env?.GEMINI_API_KEY || context.env?.VITE_GEMINI_API_KEY || '';
@@ -39,13 +48,50 @@ export async function onRequestPost(context) {
     }
 
     // Prepare unified messages array
-    const chatMessages = messages.length > 0 ? messages : [{ role: 'user', content: prompt }];
+    const chatMessages = messages.length > 0 ? [...messages] : [{ role: 'user', content: prompt }];
     if (systemInstruction && !chatMessages.some(m => m.role === 'system')) {
       chatMessages.unshift({ role: 'system', content: systemInstruction });
     }
 
-    // 1. Primary Edge Engine: Groq Ultra-Low Latency
-    if (groqKey) {
+    const cappedMaxTokens = Math.min(Math.max(Number(maxTokens) || 2048, 64), 8192);
+
+    // 0. Streaming SSE Mode (ChatGPT-style progressive token delivery)
+    if (stream && groqKey && !imageBase64) {
+      try {
+        const groqStreamRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${groqKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: 'llama-3.3-70b-versatile',
+            messages: chatMessages.map(m => ({
+              role: m.role === 'ai' ? 'assistant' : m.role,
+              content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
+            })),
+            temperature,
+            max_tokens: cappedMaxTokens,
+            stream: true,
+          }),
+        });
+        if (groqStreamRes.ok && groqStreamRes.body) {
+          return new Response(groqStreamRes.body, {
+            status: 200,
+            headers: {
+              'Access-Control-Allow-Origin': '*',
+              'Content-Type': 'text/event-stream; charset=utf-8',
+              'Cache-Control': 'no-cache, no-transform',
+            },
+          });
+        }
+      } catch (_) {
+        // Fall through to standard completion engines
+      }
+    }
+
+    // 1. Primary Edge Engine: Groq Ultra-Low Latency (text-only)
+    if (groqKey && !imageBase64) {
       try {
         const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
@@ -60,15 +106,16 @@ export async function onRequestPost(context) {
               content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
             })),
             temperature,
-            max_tokens: Math.min(maxTokens, 4096),
+            max_tokens: cappedMaxTokens,
           }),
         });
 
         if (groqRes.ok) {
           const data = await groqRes.json();
           const content = data.choices?.[0]?.message?.content?.trim();
+          const finishReason = data.choices?.[0]?.finish_reason || 'stop';
           if (content) {
-            return new Response(JSON.stringify({ ok: true, content, engine: 'groq-llama-3.3' }), {
+            return new Response(JSON.stringify({ ok: true, content, finishReason, engine: 'groq-llama-3.3' }), {
               status: 200,
               headers: corsHeaders,
             });
@@ -79,11 +126,22 @@ export async function onRequestPost(context) {
       }
     }
 
-    // 2. Secondary Edge Engine: Gemini Flash (active v1beta models)
+    // 2. Secondary / Multimodal Edge Engine: Gemini Flash (active v1beta models)
     if (geminiKey) {
       const promptText = chatMessages
         .map(m => `${m.role.toUpperCase()}: ${typeof m.content === 'string' ? m.content : JSON.stringify(m.content)}`)
         .join('\n\n');
+
+      const parts = [{ text: promptText }];
+      if (imageBase64 && typeof imageBase64 === 'string') {
+        const cleanB64 = imageBase64.replace(/^data:[^;]+;base64,/, '');
+        parts.push({
+          inlineData: {
+            mimeType: imageMimeType || 'image/png',
+            data: cleanB64,
+          },
+        });
+      }
 
       for (const geminiModel of ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-1.5-flash']) {
         try {
@@ -93,10 +151,10 @@ export async function onRequestPost(context) {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                contents: [{ parts: [{ text: promptText }] }],
+                contents: [{ parts }],
                 generationConfig: {
                   temperature,
-                  maxOutputTokens: Math.min(maxTokens, 4096),
+                  maxOutputTokens: cappedMaxTokens,
                 },
               }),
             }
@@ -105,8 +163,9 @@ export async function onRequestPost(context) {
           if (gRes.ok) {
             const data = await gRes.json();
             const content = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+            const finishReason = data.candidates?.[0]?.finishReason || 'STOP';
             if (content) {
-              return new Response(JSON.stringify({ ok: true, content, engine: geminiModel }), {
+              return new Response(JSON.stringify({ ok: true, content, finishReason, engine: geminiModel }), {
                 status: 200,
                 headers: corsHeaders,
               });
@@ -121,7 +180,7 @@ export async function onRequestPost(context) {
     }
 
     // 3. Fallback Edge Engine: OpenRouter
-    if (openRouterKey) {
+    if (openRouterKey && !imageBase64) {
       try {
         const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
           method: 'POST',
@@ -133,15 +192,16 @@ export async function onRequestPost(context) {
             model: 'meta-llama/llama-3.3-70b-instruct:free',
             messages: chatMessages,
             temperature,
-            max_tokens: Math.min(maxTokens, 4096),
+            max_tokens: cappedMaxTokens,
           }),
         });
 
         if (orRes.ok) {
           const data = await orRes.json();
           const content = data.choices?.[0]?.message?.content?.trim();
+          const finishReason = data.choices?.[0]?.finish_reason || 'stop';
           if (content) {
-            return new Response(JSON.stringify({ ok: true, content, engine: 'openrouter' }), {
+            return new Response(JSON.stringify({ ok: true, content, finishReason, engine: 'openrouter' }), {
               status: 200,
               headers: corsHeaders,
             });

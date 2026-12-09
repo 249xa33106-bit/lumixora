@@ -27,19 +27,25 @@ import { callAICompletion } from '../services/aiService';
 import { cloudSync } from '../services/cloudSyncService';
 import HackathonDeadlinesRadar from '../components/HackathonDeadlinesRadar';
 import HackathonPitchDeckModal from '../components/HackathonPitchDeckModal';
+import HackathonExecutionToolkitModal from '../components/HackathonExecutionToolkitModal';
+import { downloadHackathonICS } from '../utils/hackathonCalendar';
+import HackathonCampusLeaderboard from '../components/HackathonCampusLeaderboard';
 
 export default function HackathonPortal({ user, setActiveTab }) {
   const { addToast } = useToast();
   const isFounder = user?.role === 'founder' || user?.email?.toLowerCase() === 'founder@lumixora.com';
   const isFaculty = user?.role === 'faculty' || user?.role === 'mentor' || isFounder;
 
-  // Global Tab Mode: 'hackathons', 'internships', 'squads', 'bookmarked'
+  // Global Tab Mode: 'hackathons', 'internships', 'squads', 'bookmarked', 'leaderboard'
   const [activeTabMode, setActiveTabMode] = useState('hackathons');
   const [pitchDeckHackathon, setPitchDeckHackathon] = useState(null);
+  const [toolkitHackathon, setToolkitHackathon] = useState(null);
   
   // ── 1. HACKATHONS STATE ───────────────────────────────────────────
   const [hackathons, setHackathons] = useState(DEFAULT_HACKATHONS);
   const [customHackathons, setCustomHackathons] = useState([]);
+  const [syncedHackathons, setSyncedHackathons] = useState([]);
+  const [isSyncingFeed, setIsSyncingFeed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedPlatform, setSelectedPlatform] = useState('All Platforms');
@@ -210,16 +216,42 @@ export default function HackathonPortal({ user, setActiveTab }) {
     } catch (e) {}
   }, []);
 
-  // Merge default + custom hackathons & internships
+  // Live Hackathon Feed Sync (/lumina-api/hackathons/sync)
+  const handleSyncLiveFeed = async (silent = false) => {
+    setIsSyncingFeed(true);
+    try {
+      const res = await fetch('/lumina-api/hackathons/sync');
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.ok && Array.isArray(data.hackathons)) {
+          setSyncedHackathons(data.hackathons);
+          if (!silent) {
+            addToast({ message: `Synced ${data.hackathons.length} live hackathons from Devpost!`, type: 'success' });
+          }
+        }
+      }
+    } catch {
+      if (!silent) addToast({ message: 'Live feed sync unavailable offline.', type: 'info' });
+    } finally {
+      setIsSyncingFeed(false);
+    }
+  };
+
+  useEffect(() => {
+    handleSyncLiveFeed(true);
+  }, []);
+
+  // Merge default + custom + live-synced hackathons
   const allHackathons = useMemo(() => {
     const customIds = new Set(customHackathons.map(h => h.id));
-    const mergedDefaults = DEFAULT_HACKATHONS.filter(h => !customIds.has(h.id));
-    return [...customHackathons, ...mergedDefaults].map(h => {
+    const syncedIds = new Set(syncedHackathons.map(h => h.id));
+    const mergedDefaults = DEFAULT_HACKATHONS.filter(h => !customIds.has(h.id) && !syncedIds.has(h.id));
+    return [...customHackathons, ...syncedHackathons, ...mergedDefaults].map(h => {
       const liveStatus = getLiveStatus(h.deadline, h.status, 'Open');
       const remainingText = getRemainingDays(h.deadline);
       return { ...h, status: liveStatus, remainingText };
     });
-  }, [customHackathons]);
+  }, [customHackathons, syncedHackathons]);
 
   const allInternships = useMemo(() => {
     const customIds = new Set(customInternships.map(i => i.id));
@@ -803,6 +835,17 @@ Generate an unfair-advantage winning hackathon submission blueprint in clean Mar
           >
             <Bookmark className="w-4 h-4" /> Saved ({bookmarkedIds.length})
           </button>
+
+          <button
+            onClick={() => setActiveTabMode('leaderboard')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              activeTabMode === 'leaderboard'
+                ? 'bg-amber-400 text-black shadow-md'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Award className="w-4 h-4" /> 🏆 Campus Leaderboard
+          </button>
         </div>
 
         {/* Dynamic Search & Actions */}
@@ -818,6 +861,15 @@ Generate an unfair-advantage winning hackathon submission blueprint in clean Mar
                 className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#0E131F] border border-white/10 text-white placeholder-zinc-500 text-xs focus:outline-none focus:border-white/30 transition-colors"
               />
             </div>
+            <button
+              onClick={() => handleSyncLiveFeed(false)}
+              disabled={isSyncingFeed}
+              className="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+              title="Fetch live open & upcoming hackathons"
+            >
+              <Globe className={`w-3.5 h-3.5 ${isSyncingFeed ? 'animate-spin' : ''}`} />
+              <span>{isSyncingFeed ? 'Syncing...' : 'Sync Live Feed'}</span>
+            </button>
             <button
               onClick={() => {
                 setCreateType('hackathon');
@@ -1043,7 +1095,26 @@ Generate an unfair-advantage winning hackathon submission blueprint in clean Mar
                   </div>
 
                   {/* Actions Bar */}
-                  <div className="p-4 bg-white/[0.02] border-t border-white/5 flex items-center gap-2">
+                  <div className="p-4 bg-white/[0.02] border-t border-white/5 flex items-center gap-1.5">
+                    <button
+                      onClick={() => setToolkitHackathon(h)}
+                      className="p-2.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 transition-all cursor-pointer"
+                      title="48h Sprint Planner, AI Judge & Portfolio Export"
+                    >
+                      <Rocket className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        downloadHackathonICS(h);
+                        addToast(`Calendar reminder downloaded for ${h.title}`, 'success');
+                      }}
+                      className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 border border-white/10 transition-all cursor-pointer"
+                      title="Add Deadline to Calendar (.ics)"
+                    >
+                      <Calendar className="w-4 h-4 text-cyan-300" />
+                    </button>
+
                     <button
                       onClick={() => setPitchDeckHackathon(h)}
                       className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 border border-white/10 transition-all cursor-pointer"
@@ -2292,6 +2363,21 @@ Generate an unfair-advantage winning hackathon submission blueprint in clean Mar
           hackathon={pitchDeckHackathon}
           onClose={() => setPitchDeckHackathon(null)}
           user={user}
+        />
+      )}
+
+      {/* ── CAMPUS LEADERBOARD TAB ── */}
+      {activeTabMode === 'leaderboard' && (
+        <HackathonCampusLeaderboard userCollege={userCollege} userName={cleanUserName} />
+      )}
+
+      {/* ── MODAL 6: 48h Sprint Planner, AI Judge Simulator & Portfolio Export ── */}
+      {toolkitHackathon && (
+        <HackathonExecutionToolkitModal
+          hackathon={toolkitHackathon}
+          user={user}
+          onClose={() => setToolkitHackathon(null)}
+          onExportSuccess={(entry) => addToast(`Exported "${entry.title}" to Portfolio & Resume!`, 'success')}
         />
       )}
 

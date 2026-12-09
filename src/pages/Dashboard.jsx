@@ -27,7 +27,7 @@ export default function Dashboard({ setActiveTab, user }) {
   const { addToast } = useToast();
   const userId = user?.uid || user?.email || 'default';
   const chatEndRef = useRef(null);
-  const { profile: gamifyProfile, challenges } = useGamification ? useGamification() : { profile: null, challenges: { daily: [], weekly: [] } };
+  const { profile: gamifyProfile, challenges = { daily: [], weekly: [] } } = useGamification();
   const [isProveModalOpen, setIsProveModalOpen] = useState(false);
 
   // ─── Clean Student Name ────────────────────────────────────────────────────

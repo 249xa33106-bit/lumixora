@@ -62,107 +62,121 @@ class CinemaDynamicAudio {
     try {
       this.init();
       if (!this.ctx) return;
-      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
       
-      const now = this.ctx.currentTime;
+      const t0 = Math.max(this.ctx.currentTime, 0.05) + 0.02; // lookahead prevents past-time exceptions
       
       if (stage === 'go') {
         // Triumphant opening fanfare chord for movie start
         const freqs = [523.25, 659.25, 783.99, 1046.50]; // C Major
         const chordGain = this.ctx.createGain();
-        chordGain.gain.setValueAtTime(0.35, now);
-        chordGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+        chordGain.gain.setValueAtTime(0.001, t0);
+        chordGain.gain.linearRampToValueAtTime(0.45, t0 + 0.02);
+        chordGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.95);
         chordGain.connect(this.ctx.destination);
 
         freqs.forEach((f) => {
           const osc = this.ctx.createOscillator();
           osc.type = 'triangle';
-          osc.frequency.setValueAtTime(f, now);
+          osc.frequency.setValueAtTime(f, t0);
           osc.connect(chordGain);
-          osc.start(now);
-          osc.stop(now + 0.92);
+          osc.start(t0);
+          osc.stop(t0 + 0.96);
         });
 
         // Sub impact thud
         const sub = this.ctx.createOscillator();
         const subG = this.ctx.createGain();
         sub.type = 'sine';
-        sub.frequency.setValueAtTime(110, now);
-        sub.frequency.exponentialRampToValueAtTime(40, now + 0.4);
-        subG.gain.setValueAtTime(0.4, now);
-        subG.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+        sub.frequency.setValueAtTime(120, t0);
+        sub.frequency.exponentialRampToValueAtTime(38, t0 + 0.4);
+        subG.gain.setValueAtTime(0.45, t0);
+        subG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42);
         sub.connect(subG);
         subG.connect(this.ctx.destination);
-        sub.start(now);
-        sub.stop(now + 0.42);
+        sub.start(t0);
+        sub.stop(t0 + 0.45);
         return;
       }
 
-      // Crisp, resonant countdown beeps (3, 2, 1)
-      const freqMap = { 3: 440, 2: 554.37, 1: 659.25 };
+      // Crisp, resonant Hollywood SMPTE countdown beeps (3, 2, 1)
+      const freqMap = { 3: 440, 2: 554.37, 1: 880 };
       const baseFreq = freqMap[stage] || (typeof stage === 'number' ? stage : 520);
 
       const osc1 = this.ctx.createOscillator();
       const osc2 = this.ctx.createOscillator();
-      const click = this.ctx.createOscillator();
       const g = this.ctx.createGain();
 
-      osc1.type = 'triangle';
-      osc1.frequency.setValueAtTime(baseFreq, now);
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(baseFreq, t0);
 
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(baseFreq * 2, now);
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(baseFreq * 2, t0);
 
-      click.type = 'square';
-      click.frequency.setValueAtTime(baseFreq * 4, now);
-
-      const peak = 0.32;
-      g.gain.setValueAtTime(peak, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.linearRampToValueAtTime(0.42, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
 
       osc1.connect(g);
       osc2.connect(g);
-      click.connect(g);
       g.connect(this.ctx.destination);
 
-      osc1.start(now);
-      osc2.start(now);
-      click.start(now);
+      osc1.start(t0);
+      osc2.start(t0);
 
-      osc1.stop(now + 0.24);
-      osc2.stop(now + 0.24);
-      click.stop(now + 0.08);
-    } catch (e) {}
+      osc1.stop(t0 + 0.3);
+      osc2.stop(t0 + 0.3);
+    } catch (e) {
+      console.warn('Countdown audio notice:', e);
+    }
   }
 
   startProjectorSound() {
     try {
       this.init();
-      if (!this.ctx || this.projectorInterval) return;
+      if (!this.ctx || this.projectorSource) return;
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
 
-      this.projectorInterval = setInterval(() => {
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        const clickOsc = this.ctx.createOscillator();
-        const clickGain = this.ctx.createGain();
-        clickOsc.type = 'square';
-        clickOsc.frequency.setValueAtTime(160 + Math.random() * 90, now);
-        clickGain.gain.setValueAtTime(0.018, now);
-        clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
-        clickOsc.connect(clickGain);
-        clickGain.connect(this.ctx.destination);
-        clickOsc.start(now);
-        clickOsc.stop(now + 0.032);
-      }, 42);
+      // High-performance 24 FPS optical click audio loop running purely on Web Audio thread (0 main-thread lag)
+      const sampleRate = this.ctx.sampleRate || 44100;
+      const buffer = this.ctx.createBuffer(1, sampleRate, sampleRate);
+      const data = buffer.getChannelData(0);
+      const clickInterval = Math.floor(sampleRate / 24); // 24 FPS film sprocket clicks
+
+      for (let i = 0; i < sampleRate; i++) {
+        const posInFrame = i % clickInterval;
+        if (posInFrame < 32) {
+          const decay = 1 - posInFrame / 32;
+          data[i] = (Math.random() * 2 - 1) * 0.04 * decay;
+        } else {
+          data[i] = 0;
+        }
+      }
+
+      this.projectorSource = this.ctx.createBufferSource();
+      this.projectorSource.buffer = buffer;
+      this.projectorSource.loop = true;
+
+      const pGain = this.ctx.createGain();
+      pGain.gain.setValueAtTime(0.24, this.ctx.currentTime);
+      this.projectorSource.connect(pGain);
+      pGain.connect(this.ctx.destination);
+      this.projectorGain = pGain;
+
+      this.projectorSource.start();
     } catch (e) {}
   }
 
   stopProjectorSound() {
-    if (this.projectorInterval) {
-      clearInterval(this.projectorInterval);
-      this.projectorInterval = null;
-    }
+    try {
+      if (this.projectorSource) {
+        this.projectorSource.stop();
+        this.projectorSource.disconnect();
+        this.projectorSource = null;
+      }
+    } catch (e) {}
   }
 
   startScore() {
@@ -545,6 +559,9 @@ export default function LandingCodeCinema({ onGetStarted }) {
       window.speechSynthesis.resume();
     }
     landingAudio.init();
+    if (landingAudio.ctx && landingAudio.ctx.state === 'suspended') {
+      landingAudio.ctx.resume().catch(() => {});
+    }
 
     setActiveActIndex(startFromAct);
     setTimelineTime(0);
@@ -1983,7 +2000,7 @@ export default function LandingCodeCinema({ onGetStarted }) {
 
           {/* ─── STAGE 02: VINTAGE SMPTE 3... 2... 1... COUNTDOWN ─── */}
           {countdownNumber !== null && (
-            <div className="absolute inset-0 z-50 bg-[#060608]/95 backdrop-blur-md flex flex-col items-center justify-center pointer-events-none animate-fade-in">
+            <div className="absolute inset-0 z-50 bg-[#060608]/98 flex flex-col items-center justify-center pointer-events-none animate-fade-in">
               <div className="relative w-52 h-52 rounded-full border-2 border-[#d4af37]/40 flex items-center justify-center">
                 {/* Rotating Film Reticle */}
                 <div 

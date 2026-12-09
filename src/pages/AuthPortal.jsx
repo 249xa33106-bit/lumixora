@@ -28,6 +28,15 @@ import CollegeAccessFeeModal from '../components/CollegeAccessFeeModal';
 import Realistic3DLogo from '../components/Realistic3DLogo';
 
 export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
+  const OPEN_COLLEGE_PORTAL = {
+    id: 'any-college',
+    name: 'Any College / Independent Student',
+    shortName: 'All Colleges',
+    code: 'ANY',
+    domains: [],
+    logo: '🎓',
+    location: 'All India · Any University or College',
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [showAllCampuses, setShowAllCampuses] = useState(false);
@@ -413,14 +422,12 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
   const processOAuthUser = async (firebaseUser, providerName = 'Google') => {
     try {
       const oauthEmail = (firebaseUser.email || '').toLowerCase().trim();
-      const isFounderOrAdmin = oauthEmail === 'founder@lumixora.com'  ;
+      const isFounderOrAdmin = oauthEmail === 'founder@lumixora.com' || oauthEmail === 'founder@lumixora.in';
       const isAnjumUser = isAnjum(oauthEmail) || isAnjum(firebaseUser.displayName);
-      const isAllowedDomain = isValidInstitutionalEmail(oauthEmail, customColleges) || isTeammateEmail(oauthEmail) || oauthEmail.endsWith('@gprec.ac.in') || isFounderOrAdmin || isAnjumUser;
-      
-      if (!isFounderOrAdmin && !isAnjumUser && !isAllowedDomain) {
-        setError(`Security Access Restricted: Sign-in is strictly limited to official college email accounts (e.g. @gprec.ac.in). Please switch to your college email.`);
+
+      if (!oauthEmail || !oauthEmail.includes('@')) {
+        setError('Please sign in with a valid email address.');
         setLoading(false);
-        try { await auth.signOut(); } catch (e) {}
         return;
       }
 
@@ -463,8 +470,8 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
           email: oauthEmail,
           password: 'google_oauth_managed',
           qualification: 'B.Tech',
-          college: detectedProfile?.college || (selectedCollege?.name || 'GPREC'),
-          place: 'Kurnool',
+          college: detectedProfile?.college || (selectedCollege?.id === 'any-college' ? (collegeName.trim() || '') : (selectedCollege?.name || collegeName.trim() || '')),
+          place: 'India',
           year: detectedProfile?.year || '1st Year',
           cgpa: '9.0',
           targetCGPA: '9.0',
@@ -591,14 +598,9 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (session?.user) {
         const sbEmail = (session.user.email || '').toLowerCase().trim();
-        if (sbEmail) {
-          const isF = sbEmail === 'founder@lumixora.com' ;
+        if (sbEmail && sbEmail.includes('@')) {
+          const isF = sbEmail === 'founder@lumixora.com' || sbEmail === 'founder@lumixora.in';
           const isAnjumUser = isAnjum(sbEmail);
-          const isAllowedDomain = isValidInstitutionalEmail(sbEmail, customColleges) || isF || isAnjumUser;
-          if (!isF && !isAnjumUser && !isAllowedDomain) {
-            await supabase.auth.signOut().catch(() => {});
-            return;
-          }
           const rawName = session.user.user_metadata?.full_name || session.user.user_metadata?.name || sbEmail.split('@')[0];
           const cleanName = cleanScholarName(rawName);
           
@@ -612,7 +614,7 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
               name: cleanName,
               email: sbEmail,
               role: isF ? 'founder' : 'user',
-              college: detectedProfile?.college || (selectedCollege?.name || 'GPREC'),
+              college: detectedProfile?.college || (selectedCollege?.id === 'any-college' ? '' : (selectedCollege?.name || '')),
               department: detectedProfile?.department || 'CSE',
               branch: detectedProfile?.department || 'CSE',
               year: detectedProfile?.year || '1st Year',
@@ -917,7 +919,12 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
       if (isLogin) {
         // Enforce institutional domain policy upfront
         const isTeammateUser = isTeammateEmail(cleanEmail);
-        const isInternUser = authMode === 'intern' || cleanEmail.includes('.intern@') || cleanEmail.includes('intern@') || cleanEmail.startsWith('lmx') || cleanEmail.includes('lmx-');
+        const isInternPasscodeAttempt =
+          authMode !== 'faculty' &&
+          authMode !== 'founder' &&
+          authMode !== 'teammate' &&
+          cleanPassword.toUpperCase().startsWith('LMX@');
+        const isInternUser = authMode === 'intern' || isInternPasscodeAttempt || cleanEmail.includes('.intern@') || cleanEmail.includes('intern@') || cleanEmail.startsWith('lmx') || cleanEmail.includes('lmx-');
 
         // ⚡ Dedicated Intern Authentication Fast-Path
         if (isInternUser || authMode === 'intern') {
@@ -949,9 +956,8 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
         }
 
         const isAnjumUser = isAnjum(cleanEmail);
-        const isAllowedDomain = isValidInstitutionalEmail(cleanEmail, customColleges) || isTeammateUser || isInternUser || isFounderOrAdmin || isAnjumUser;
-        if (!isFounderOrAdmin && !isAnjumUser && !isAllowedDomain) {
-          setError('Security Access Restricted: Access is restricted to official college email accounts (e.g. @gprec.ac.in).');
+        if (!cleanEmail || !cleanEmail.includes('@')) {
+          setError('Please enter a valid email address.');
           setLoading(false);
           return;
         }
@@ -1044,10 +1050,9 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
         }
 
         const userIsTeammate = authenticatedUser.role === 'teammate' || authenticatedUser.role === 'team' || isTeammateEmail(cleanEmail);
-        const userDomainValid = isValidInstitutionalEmail(cleanEmail, customColleges) || userIsTeammate;
 
-        if (!isFounderOrAdmin && !authenticatedUser.is_approved && !authenticatedUser.isApproved && !userDomainValid) {
-          setError('Security Access Restricted: Please sign in using your official college (@gprec.ac.in) or team mail.');
+        if (!isFounderOrAdmin && authenticatedUser.is_approved === false && authenticatedUser.isApproved === false && !userIsTeammate) {
+          setError('Access Restricted: Your account access has been revoked or requires Founder approval.');
           setLoading(false);
           try { await auth.signOut(); } catch (e) {}
           try { await supabase.auth.signOut(); } catch (e) {}
@@ -1086,19 +1091,22 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
 
         handleSuccessfulLogin(finalUserDoc);
       } else {
-        // ⚡ REGISTRATION FLOW
-        const isInternReg = authMode === 'intern' || cleanEmail.includes('.intern@') || cleanEmail.includes('intern@');
-        const isAnjumUser = isAnjum(cleanEmail) || isAnjum(name);
-        if (!isFounderOrAdmin && !isAnjumUser && !isInternReg && !isValidInstitutionalEmail(cleanEmail, customColleges)) {
-          const selCol = selectedCollege?.shortName || selectedCollege?.code || 'your college';
-          setError(`Security Access Restricted: Please enter a valid college email for ${selCol} (e.g. @gprec.ac.in for GPREC, @ashokaengg.ac.in for Ashoka, or your verified college domain).`);
+        // ⚡ REGISTRATION FLOW — Open to any college/university student (with mandatory college name + ₹10 fee)
+        if (!cleanEmail || !cleanEmail.includes('@') || cleanEmail.length < 5) {
+          setError('Please enter a valid email address (college email or Gmail/personal email).');
           setLoading(false);
           return;
         }
 
         const cleanName = name.trim();
         const determinedRole = authMode === 'faculty' ? 'faculty' : (authMode === 'teammate' ? 'teammate' : (authMode === 'intern' ? 'intern' : 'user'));
-        const targetCollege = collegeName.trim() || detectedProfile?.college || (selectedCollege?.name || 'GPREC');
+        const resolvedCollegeInput = collegeName.trim() || detectedProfile?.college || (selectedCollege?.id !== 'any-college' ? selectedCollege?.name : '') || '';
+        if (!resolvedCollegeInput || resolvedCollegeInput.length < 2) {
+          setError('Please enter your College or University name before creating an account.');
+          setLoading(false);
+          return;
+        }
+        const targetCollege = resolvedCollegeInput;
 
         const regData = {
           name: cleanName,
@@ -1246,9 +1254,8 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
       return;
     }
 
-    const isF = query === 'founder@lumixora.com'  ;
-    if (!isF && !isValidInstitutionalEmail(query, customColleges)) {
-      setResetError('Security Access Restricted: Password reset is strictly available for official college accounts (e.g. @gprec.ac.in).');
+    if (!query || !query.includes('@') || query.length < 5) {
+      setResetError('Please enter a valid email address.');
       return;
     }
 
@@ -1359,10 +1366,15 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
                     {/* Floating Neon Contour Loop on the left */}
                     <div className="absolute -left-4 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full border-2 border-indigo-400/50 pointer-events-none opacity-50 hidden sm:block" />
 
-                    {/* 1. Student Portal */}
+                    {/* 1. Student Portal (Any College) */}
                     <button
                       type="button"
-                      onClick={() => { setAuthMode('student'); setSelectedCollege(null); setError(''); }}
+                      onClick={() => {
+                        setAuthMode('student');
+                        setSelectedCollege(OPEN_COLLEGE_PORTAL);
+                        setCollegeName('');
+                        setError('');
+                      }}
                       className={`relative px-4 py-2.5 rounded-full text-xs font-bold tracking-wide transition-all duration-300 cursor-pointer flex items-center gap-2.5 ${
                         authMode === 'student'
                           ? 'bg-gradient-to-r from-[#6366F1] via-[#4F46E5] to-[#4338CA] text-white shadow-[0_8px_25px_rgba(79,70,229,0.5)] border border-indigo-400/40 z-10 scale-[1.03]'
@@ -1446,6 +1458,19 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
                   <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider flex items-center gap-1">
                     <Building2 className="w-3 h-3 text-indigo-500" /> Campuses:
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('student');
+                      setSelectedCollege(OPEN_COLLEGE_PORTAL);
+                      setCollegeName('');
+                      setError('');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm hover:shadow-md text-xs font-bold transition-all cursor-pointer hover:scale-105 active:scale-95"
+                  >
+                    <span>🎓</span>
+                    <span>Any College / Sign Up</span>
+                  </button>
                   {allAvailableColleges.slice(0, 4).map((col) => {
                     const cLogo = resolveCollegeLogo(col.logo, col);
                     return (
@@ -1550,6 +1575,38 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
 
               {/* Campus Liquid Glass Pods Grid */}
               <div id="campuses-grid" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
+                {/* Universal All-India / Other College Student Card */}
+                <div
+                  onClick={() => {
+                    setAuthMode('student');
+                    setSelectedCollege(OPEN_COLLEGE_PORTAL);
+                    setCollegeName('');
+                    setError('');
+                  }}
+                  className="group relative rounded-[28px] p-2 bg-gradient-to-b from-indigo-500/20 via-white/70 to-indigo-100/70 backdrop-blur-2xl border border-indigo-300/80 shadow-[0_20px_50px_rgba(79,70,229,0.16)] ring-1 ring-white/90 hover:shadow-[0_25px_60px_rgba(79,70,229,0.28)] hover:-translate-y-2 transition-all duration-500 cursor-pointer"
+                >
+                  <div className="relative h-56 sm:h-60 rounded-[22px] overflow-hidden flex flex-col justify-between p-5 bg-gradient-to-br from-indigo-700 via-violet-700 to-slate-900">
+                    <div className="relative z-10 w-11 h-11 rounded-xl bg-white p-1.5 shadow-xl flex items-center justify-center shrink-0">
+                      <span className="text-xl">🎓</span>
+                    </div>
+                    <div className="relative z-10 flex items-end justify-between gap-4 w-full">
+                      <div className="min-w-0 pr-2">
+                        <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 text-[10px] font-bold mb-1.5">
+                          All India • Any Email / Gmail
+                        </span>
+                        <h3 className="text-white font-bold text-base sm:text-lg leading-snug">
+                          Other College / Any University Student
+                        </h3>
+                        <p className="text-xs text-indigo-100 mt-1">
+                          Enter your college name &amp; activate with ₹10 pass
+                        </p>
+                      </div>
+                      <div className="w-10 h-10 rounded-full bg-white/20 border border-white/40 flex items-center justify-center text-white group-hover:bg-white group-hover:text-indigo-700 transition-all shrink-0">
+                        <ArrowRight className="w-4 h-4" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
                 {displayedColleges.map((col, idx) => {
                   const displayLogo = resolveCollegeLogo(col.logo, col);
                   const bgImg = getCampusCardImage(col, idx);
@@ -1798,20 +1855,28 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap mb-1">
                           <strong className="block font-bold text-slate-800 text-xs leading-tight">
-                            Verified Campus Access
+                            {selectedCollege?.id === 'any-college' ? 'Open Student Access (All Colleges)' : 'Verified Campus Access'}
                           </strong>
                           <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-bold inline-flex items-center gap-1">
-                            <span>⚡</span> One-Time Access Fee
+                            <span>⚡</span> ₹10 One-Time Fee
                           </span>
                         </div>
                         <p className="text-[11px] leading-relaxed text-slate-600">
-                          Full institutional platform access with a one-time <strong className="text-emerald-700 font-bold">₹10 registration/login pass</strong>. Please sign in with your official <strong className="text-emerald-700 underline font-mono">@{primaryDomain}</strong> email.
+                          {selectedCollege?.id === 'any-college' ? (
+                            <>
+                              Open to students from <strong>any college or university</strong> using Gmail, Outlook, or college email. Enter your college name and activate with the <strong className="text-emerald-700 font-bold">₹10 one-time pass</strong>.
+                            </>
+                          ) : (
+                            <>
+                              Full platform access with a one-time <strong className="text-emerald-700 font-bold">₹10 registration/login pass</strong>. Works with <strong className="text-emerald-700 underline font-mono">@{primaryDomain}</strong> or any valid student email.
+                            </>
+                          )}
                         </p>
                       </div>
                     </div>
 
                     {/* Campus Building Photo */}
-                    {campusPhoto && (
+                    {selectedCollege?.id !== 'any-college' && campusPhoto && (
                       <div className="hidden sm:block shrink-0">
                         <img 
                           src={campusPhoto} 
@@ -1873,16 +1938,30 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
 
                     {authMode === 'student' ? (
                       <>
+                        <div>
+                          <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+                            <Building2 className="w-3.5 h-3.5 text-slate-500" />
+                            <span>College / University Name <span className="text-rose-500">*</span></span>
+                          </label>
+                          <input
+                            type="text"
+                            value={collegeName}
+                            onChange={(e) => setCollegeName(e.target.value)}
+                            required
+                            className="w-full bg-white/70 hover:bg-white focus:bg-white border border-slate-200/90 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 rounded-2xl px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none shadow-xs"
+                            placeholder="e.g. GPREC Kurnool, JNTUA, NIT Warangal, VIT..."
+                          />
+                        </div>
+
                         <div className="grid grid-cols-2 gap-3">
                           <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1.5">Roll Number</label>
+                            <label className="block text-xs font-bold text-slate-700 mb-1.5">Roll / Reg Number</label>
                             <input
                               type="text"
                               value={rollNumber}
                               onChange={(e) => setRollNumber(e.target.value)}
-                              required
                               className="w-full bg-white/70 hover:bg-white focus:bg-white border border-slate-200/90 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 rounded-2xl px-3 py-2.5 text-sm text-slate-900 uppercase font-mono outline-none shadow-xs"
-                              placeholder="249XA33106"
+                              placeholder="Roll / Reg No."
                             />
                           </div>
 
@@ -1971,7 +2050,7 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
                             ? 'Teammate Email (College or @lumixora.com)'
                             : (authMode === 'intern' 
                                 ? 'Intern ID (e.g. LMX-B01-XXXX) or Registered Email' 
-                                : 'Official Campus Email'
+                                : 'Email Address (College or Personal)'
                               )
                           )
                       }
@@ -1992,7 +2071,7 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
                               ? 'e.g. 249xa33112@gprec.ac.in or akhil@lumixora.com'
                               : (authMode === 'intern'
                                   ? 'LMX-B01-4783 or registered email'
-                                  : `rollnumber@${selectedCollege?.domains?.[0] || 'gprec.ac.in'}`
+                                  : (selectedCollege?.id === 'any-college' ? 'student@gmail.com or you@college.edu' : `rollnumber@${selectedCollege?.domains?.[0] || 'college.edu'}`)
                                 )
                             )
                       }
@@ -2187,7 +2266,7 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
                   }}
                   className="text-violet-600 font-bold hover:underline focus:outline-none cursor-pointer ml-1"
                 >
-                  {isLogin ? 'Register your roll number' : 'Sign in here'}
+                  {isLogin ? 'Create Student Account (Any College)' : 'Sign in here'}
                 </button>
               </div>
 
@@ -2374,15 +2453,18 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
         </div>
       )}
 
-      {/* College Access Fee Modal for Non-GPREC ₹10 Registration & Login */}
+      {/* College Access Fee Modal for ₹10 Registration & Login (Any College) */}
       {feeModalUser && (
         <CollegeAccessFeeModal
           isOpen={true}
           user={feeModalUser}
-          college={selectedCollege || feeModalUser.college || collegeName}
+          college={feeModalUser.college || (selectedCollege?.id !== 'any-college' ? selectedCollege : '') || collegeName}
           mode={feeModalMode}
           onSuccess={async (paymentDetails) => {
-            const userDoc = feeModalUser;
+            const userDoc = {
+              ...feeModalUser,
+              college: paymentDetails?.college || feeModalUser.college || collegeName || 'Partner University',
+            };
             setFeeModalUser(null);
             if (feeModalMode === 'registration') {
               await executeRegisterUser(userDoc, paymentDetails);

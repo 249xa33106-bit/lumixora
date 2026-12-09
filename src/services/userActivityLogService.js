@@ -309,11 +309,11 @@ export const fetchAllLoginLogs = async (options = {}) => {
     });
   } catch (e) {}
 
-  // 2. Fetch from Firestore collections: 'user_login_logs' and 'gprec_placement_login_logs'
+  // 2. Fetch from Firestore collections: 'user_login_logs', 'gprec_placement_login_logs', and 'founder_notifications'
   if (db) {
     const collectionsToQuery = gprecOnly 
-      ? ['gprec_placement_login_logs', 'user_login_logs'] 
-      : ['user_login_logs', 'gprec_placement_login_logs'];
+      ? ['gprec_placement_login_logs', 'user_login_logs', 'founder_notifications'] 
+      : ['user_login_logs', 'gprec_placement_login_logs', 'founder_notifications'];
 
     for (const coll of collectionsToQuery) {
       try {
@@ -324,7 +324,20 @@ export const fetchAllLoginLogs = async (options = {}) => {
         );
         const snap = await getDocs(q);
         snap.forEach(docSnap => {
-          const data = docSnap.data();
+          const rawData = docSnap.data();
+          if (coll === 'founder_notifications') {
+            const notifType = (rawData.type || '').toLowerCase();
+            if (!notifType.includes('login') && !notifType.includes('register') && !notifType.includes('session')) return;
+          }
+          const m = rawData.meta || {};
+          const email = (rawData.email || m.email || '').toLowerCase().trim();
+          const data = {
+            ...m,
+            ...rawData,
+            email: email || rawData.email,
+            loginTimestamp: rawData.loginTimestamp || (rawData.createdAt?.seconds ? rawData.createdAt.seconds * 1000 : (rawData.timestamp || Date.now())),
+            portal: rawData.portal || m.portal || 'Lumixora Core'
+          };
           if (!gprecOnly || isGprecUserEntity(data)) {
             if (!mergedMap.has(docSnap.id)) {
               mergedMap.set(docSnap.id, {
@@ -339,7 +352,20 @@ export const fetchAllLoginLogs = async (options = {}) => {
         try {
           const fallbackSnap = await getDocs(query(collection(db, coll), limit(150)));
           fallbackSnap.forEach(docSnap => {
-            const data = docSnap.data();
+            const rawData = docSnap.data();
+            if (coll === 'founder_notifications') {
+              const notifType = (rawData.type || '').toLowerCase();
+              if (!notifType.includes('login') && !notifType.includes('register') && !notifType.includes('session')) return;
+            }
+            const m = rawData.meta || {};
+            const email = (rawData.email || m.email || '').toLowerCase().trim();
+            const data = {
+              ...m,
+              ...rawData,
+              email: email || rawData.email,
+              loginTimestamp: rawData.loginTimestamp || (rawData.createdAt?.seconds ? rawData.createdAt.seconds * 1000 : (rawData.timestamp || Date.now())),
+              portal: rawData.portal || m.portal || 'Lumixora Core'
+            };
             if (!gprecOnly || isGprecUserEntity(data)) {
               if (!mergedMap.has(docSnap.id)) {
                 mergedMap.set(docSnap.id, { id: docSnap.id, ...data });
@@ -355,8 +381,8 @@ export const fetchAllLoginLogs = async (options = {}) => {
   if (supabase) {
     try {
       const targetTypes = gprecOnly 
-        ? ['gprec_isolated_session_log', 'login'] 
-        : ['login', 'gprec_isolated_session_log', 'register'];
+        ? ['gprec_isolated_session_log', 'login', 'student_login', 'scholar_session'] 
+        : ['login', 'gprec_isolated_session_log', 'register', 'student_login', 'user_login', 'scholar_session', 'session'];
 
       const { data: supaLogins, error: supaErr } = await supabase
         .from('founder_notifications')

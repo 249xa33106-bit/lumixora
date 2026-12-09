@@ -15,8 +15,21 @@ import CertificateRenderer, { CERTIFICATE_STYLES } from '../components/Certifica
 import EvaluatorReviewDrawer from '../components/EvaluatorReviewDrawer';
 import { notifyFounder, notifyFounderInternLogin, sendInternPasscodeEmail } from '../services/founderNotificationService';
 import { isFounderEmail } from '../utils/authSecurity';
-import { db } from '../config/firebase';
-import { collection, onSnapshot, setDoc, doc, deleteDoc } from 'firebase/firestore';
+import {
+  getCachedAllottedTasks,
+  saveAllottedTaskToDb,
+  deleteAllottedTaskFromDb,
+  subscribeToAllottedTasks,
+  saveInternSubmissionToDb,
+  subscribeToInternSubmissions,
+  applyRosterOverrides,
+  getCachedRosterOverrides,
+  saveInternProfileToDb,
+  deleteInternFromDb,
+  subscribeToRosterOverrides,
+  fetchRosterOverridesOnce
+} from '../services/internTasksService';
+import { fetchInternsList } from '../services/internDbService';
 
 // ── Nexus Modular Workplace Components ──
 import NexusMissionControl from '../components/internPortal/NexusMissionControl';
@@ -579,32 +592,14 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
   const [certQrUrl, setCertQrUrl] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Real Allotted Weekly Tasks (Default is empty [] because Founder has not posted tasks yet)
-  const [allottedTasks, setAllottedTasks] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lumixora_cohort_allotted_tasks');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {}
-    return [];
-  });
-
-  // Persist allotted tasks to localStorage + broadcast update
-  useEffect(() => {
-    try {
-      localStorage.setItem('lumixora_cohort_allotted_tasks', JSON.stringify(allottedTasks));
-    } catch (e) {}
-  }, [allottedTasks]);
+  // Real Allotted Weekly Tasks (Default is empty [] until Founder posts tasks)
+  const [allottedTasks, setAllottedTasks] = useState(() => getCachedAllottedTasks());
+  const [taskSyncBanner, setTaskSyncBanner] = useState(null);
 
   // Listen for cross-component / cross-tab task updates (e.g. from NexusMissionBoard)
   useEffect(() => {
     const syncFromStorage = () => {
-      try {
-        const saved = localStorage.getItem('lumixora_cohort_allotted_tasks');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) setAllottedTasks(parsed);
-        }
-      } catch (e) {}
+      setAllottedTasks(getCachedAllottedTasks());
     };
     window.addEventListener('lumixora_tasks_updated', syncFromStorage);
     window.addEventListener('storage', syncFromStorage);
@@ -615,41 +610,18 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
   }, []);
 
   // Real-Time Firestore Sync for Intern Allotted Tasks (visible to all interns across devices)
-  // Non-destructive Map merge: Never drops locally posted tasks during sync
   useEffect(() => {
-    try {
-      const unsub = onSnapshot(collection(db, 'intern_allotted_tasks'), (snap) => {
-        const cloudTasks = [];
-        snap.forEach((d) => {
-          const data = d.data();
-          if (data && (data.title || data.id)) {
-            cloudTasks.push({ id: d.id, ...data });
-          }
-        });
-        if (cloudTasks.length > 0) {
-          setAllottedTasks((prevLocal) => {
-            const map = new Map();
-            (Array.isArray(prevLocal) ? prevLocal : []).forEach(t => {
-              if (t && t.id) map.set(t.id, t);
-            });
-            cloudTasks.forEach(t => {
-              if (t && t.id) {
-                const existing = map.get(t.id);
-                map.set(t.id, existing ? { ...existing, ...t } : t);
-              }
-            });
-            const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-            try {
-              localStorage.setItem('lumixora_cohort_allotted_tasks', JSON.stringify(merged));
-            } catch (_) {}
-            return merged;
-          });
-        }
-      }, () => {});
-      return () => unsub();
-    } catch (e) {
-      return undefined;
-    }
+    const unsub = subscribeToAllottedTasks(
+      (cloudTasks) => {
+        setAllottedTasks(cloudTasks);
+      },
+      (err) => {
+        console.warn('[LumixoraInternPortal] Firestore tasks sync warning:', err);
+      }
+    );
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
   }, []);
 
   // Founder Shaik Sowban Task Modal State
@@ -734,7 +706,7 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
       return;
     }
 
-    const found = REAL_SELECTED_INTERNS.find(i => i.id === internId);
+    const found = internRoster.find(i => i.id === internId);
     if (found) {
       // Check if this intern already has custom cert details saved
       let existingDetails = null;
@@ -899,6 +871,234 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
     return isInternPortalFounder(session?.email) || isInternPortalFounder(session?.id) || session?.isFounder === true;
   }, [session]);
 
+  // Real-Time Firestore Sync for Intern Submissions & Evaluations
+  useEffect(() => {
+    if (!session?.id) return;
+    const unsub = subscribeToInternSubmissions(
+      { internId: session.id, internEmail: session.email, isFounder },
+      (cloudSubs) => {
+        setSubmissions(cloudSubs);
+        try {
+          localStorage.setItem(`lumixora_intern_submissions_${session.id}`, JSON.stringify(cloudSubs));
+        } catch (_) {}
+      }
+    );
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [session?.id, session?.email, isFounder]);
+
+  // Real-Time Firestore Roster Management (Founder edits, additions & deletions)
+  const [rosterOverrides, setRosterOverrides] = useState(() => getCachedRosterOverrides());
+  const [cohortSearch, setCohortSearch] = useState('');
+  const [internModalOpen, setInternModalOpen] = useState(false);
+  const [internForm, setInternForm] = useState({
+    id: '',
+    isNew: false,
+    name: '',
+    email: '',
+    phone: '',
+    college: 'G. Pulla Reddy Engineering College (Autonomous)',
+    branch: 'B.Tech',
+    currentYear: '3rd Year',
+    city: 'Kurnool, Andhra Pradesh',
+    roleId: 'software_testing',
+    roleTitle: 'Software Testing & QA Intern',
+    lead: 'Shaik Sowban',
+    status: 'Selected (Batch 01)',
+    passcode: '',
+    accessPin: ''
+  });
+
+  const [cloudAcceptedInterns, setCloudAcceptedInterns] = useState([]);
+
+  const mapCloudAcceptedIntern = (app) => {
+    const id = app.refId || app.id;
+    const refDigits = id ? String(id).replace(/[^0-9]/g, '') : '';
+    const defaultPasscode = app.accessPin || (refDigits ? `LMX@${refDigits}` : 'LMX@2026');
+    return {
+      id,
+      docId: app.docId || app.id,
+      refId: id,
+      name: app.name || app.fullName || 'Lumixora Intern',
+      email: app.email || '',
+      phone: app.phone || '',
+      college: app.college || app.collegeName || 'G. Pulla Reddy Engineering College (Autonomous)',
+      branch: app.degreeAndBranch || app.branch || 'B.Tech',
+      currentYear: app.currentYear || app.currentYearOfStudy || '3rd Year',
+      city: app.cityAndState || app.city || 'Kurnool, Andhra Pradesh',
+      roleId: app.preferredRole || app.roleId || 'software_testing',
+      roleTitle: app.track || app.preferredRoleTitle || 'Lumixora Engineering Intern',
+      lead: app.mentor || app.lead || 'Shaik Sowban',
+      status: 'Selected (Batch 01)',
+      batch: 'Batch 01',
+      passcode: defaultPasscode,
+      accessPin: refDigits ? refDigits.slice(-4) : defaultPasscode,
+      role: 'intern'
+    };
+  };
+
+  useEffect(() => {
+    let active = true;
+    fetchInternsList('accepted')
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        setCloudAcceptedInterns(list.map(mapCloudAcceptedIntern));
+      })
+      .catch(() => {});
+    const unsub = subscribeToRosterOverrides((cloudMap) => {
+      setRosterOverrides(cloudMap);
+    });
+    return () => {
+      active = false;
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
+
+  const mergeInternLists = (baseList = [], extraList = []) => {
+    const merged = [...baseList];
+    const seenKeys = new Set();
+    baseList.forEach(item => {
+      if (item?.id) seenKeys.add(String(item.id).toUpperCase().trim());
+      if (item?.email) seenKeys.add(String(item.email).toUpperCase().trim());
+    });
+    extraList.forEach(item => {
+      const idKey = item?.id ? String(item.id).toUpperCase().trim() : '';
+      const emailKey = item?.email ? String(item.email).toUpperCase().trim() : '';
+      if ((idKey && seenKeys.has(idKey)) || (emailKey && seenKeys.has(emailKey))) return;
+      if (idKey) seenKeys.add(idKey);
+      if (emailKey) seenKeys.add(emailKey);
+      merged.push(item);
+    });
+    return merged;
+  };
+
+  const internRoster = useMemo(() => {
+    const combinedBase = mergeInternLists(realInternsData, cloudAcceptedInterns);
+    return applyRosterOverrides(combinedBase, rosterOverrides);
+  }, [rosterOverrides, cloudAcceptedInterns]);
+
+  const handleOpenEditIntern = (intern) => {
+    setInternForm({
+      id: intern.id,
+      isNew: false,
+      name: intern.name || '',
+      email: intern.email || '',
+      phone: intern.phone || '',
+      college: intern.college || 'G. Pulla Reddy Engineering College (Autonomous)',
+      branch: intern.branch || 'B.Tech',
+      currentYear: intern.currentYear || '3rd Year',
+      city: intern.city || 'Kurnool, Andhra Pradesh',
+      roleId: intern.roleId || 'software_testing',
+      roleTitle: intern.roleTitle || 'Software Testing & QA Intern',
+      lead: intern.lead || 'Shaik Sowban',
+      status: intern.status || 'Selected (Batch 01)',
+      passcode: intern.passcode || '',
+      accessPin: intern.accessPin || ''
+    });
+    setInternModalOpen(true);
+  };
+
+  const handleOpenAddIntern = () => {
+    const randNum = Math.floor(1000 + Math.random() * 9000);
+    const newId = `LMX-B01-${randNum}`;
+    setInternForm({
+      id: newId,
+      isNew: true,
+      name: '',
+      email: '',
+      phone: '',
+      college: 'G. Pulla Reddy Engineering College (Autonomous)',
+      branch: 'B.Tech',
+      currentYear: '3rd Year',
+      city: 'Kurnool, Andhra Pradesh',
+      roleId: activeRole?.id || 'software_testing',
+      roleTitle: `${activeRole?.shortTitle || 'Software Testing'} Intern`,
+      lead: 'Shaik Sowban',
+      status: 'Selected (Batch 01)',
+      passcode: `LMX@${randNum}`,
+      accessPin: `${randNum}`
+    });
+    setInternModalOpen(true);
+  };
+
+  const handleSaveInternDetails = async (e) => {
+    e.preventDefault();
+    if (!internForm.name.trim() || !internForm.email.trim()) return;
+
+    const existingBase = realInternsData.find(i => i.id === internForm.id) || {};
+    const { isNew, ...cleanFields } = internForm;
+    const updatedIntern = {
+      ...existingBase,
+      ...cleanFields,
+      id: internForm.id.trim(),
+      refId: internForm.id.trim(),
+      name: internForm.name.trim(),
+      email: internForm.email.trim(),
+      phone: internForm.phone.trim(),
+      college: internForm.college.trim(),
+      branch: internForm.branch.trim(),
+      currentYear: internForm.currentYear.trim(),
+      city: internForm.city.trim(),
+      roleId: internForm.roleId,
+      roleTitle: internForm.roleTitle.trim(),
+      lead: internForm.lead.trim() || 'Shaik Sowban',
+      status: internForm.status.trim() || 'Selected (Batch 01)',
+      passcode: internForm.passcode.trim(),
+      accessPin: internForm.accessPin.trim(),
+      batch: existingBase.batch || 'Batch 01',
+      role: 'intern'
+    };
+
+    setRosterOverrides(prev => ({
+      ...prev,
+      [updatedIntern.id]: { ...updatedIntern, deleted: false }
+    }));
+    setInternModalOpen(false);
+
+    const res = await saveInternProfileToDb(updatedIntern);
+    if (res.ok) {
+      setTaskSyncBanner({
+        type: 'success',
+        message: isNew
+          ? `Added intern "${updatedIntern.name}" (${updatedIntern.id}) to database.`
+          : `Updated details for "${updatedIntern.name}" (${updatedIntern.id}) in database.`
+      });
+    } else {
+      setTaskSyncBanner({
+        type: 'error',
+        message: `Saved locally, but cloud database sync failed: ${res.error}`
+      });
+    }
+    setTimeout(() => setTaskSyncBanner(null), 5000);
+  };
+
+  const handleDeleteIntern = async (intern) => {
+    if (!intern?.id) return;
+    if (!window.confirm(`Delete intern "${intern.name}" (${intern.id}) from Batch 01 roster and revoke their portal access?`)) {
+      return;
+    }
+
+    setRosterOverrides(prev => ({
+      ...prev,
+      [intern.id]: { id: intern.id, deleted: true, deletedAt: new Date().toISOString() }
+    }));
+
+    const res = await deleteInternFromDb(intern.id);
+    if (res.ok) {
+      setTaskSyncBanner({
+        type: 'success',
+        message: `Removed "${intern.name}" (${intern.id}) from Batch 01 roster.`
+      });
+    } else {
+      setTaskSyncBanner({
+        type: 'error',
+        message: `Removed locally, but cloud database delete failed: ${res.error}`
+      });
+    }
+    setTimeout(() => setTaskSyncBanner(null), 5000);
+  };
+
   // Current intern evaluation & sprint deliverable completion metrics
   const currentInternId = session?.id || 'LMX-B01-1726';
   const REQUIRED_TASKS_THRESHOLD = 12;
@@ -976,7 +1176,7 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
   }, [allottedTasks, activeRole.id]);
 
   // Handlers for Founder Task Management
-  const handleSaveAllottedTask = (e) => {
+  const handleSaveAllottedTask = async (e) => {
     e.preventDefault();
     if (!taskForm.title.trim()) return;
     const taskId = taskForm.id || `task_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
@@ -1005,27 +1205,22 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
 
     setAllottedTasks(prev => {
       const existingIdx = prev.findIndex(t => t.id === taskId);
-      const next = existingIdx >= 0
+      return existingIdx >= 0
         ? prev.map((t, i) => (i === existingIdx ? newTask : t))
         : [newTask, ...prev];
-      try {
-        localStorage.setItem('lumixora_cohort_allotted_tasks', JSON.stringify(next));
-        window.dispatchEvent(new Event('lumixora_tasks_updated'));
-      } catch (_) {}
-      return next;
     });
 
-    // Persist to Firestore so all interns see the posted task immediately
-    try {
-      setDoc(doc(db, 'intern_allotted_tasks', taskId), newTask, { merge: true }).catch(() => {});
-    } catch (_) {}
+    // Switch viewing track if Founder targeted a specific department so the posted task is immediately visible
+    if (targetRoleId && targetRoleId !== 'all') {
+      setViewingRoleId(targetRoleId);
+    }
 
     setTaskModalOpen(false);
     setTaskForm({
       id: '',
-      roleId: activeRole.id,
-      week: 'Week 01',
-      sprint: 'Week 01',
+      roleId: targetRoleId === 'all' ? activeRole.id : targetRoleId,
+      week: normWeek,
+      sprint: normWeek,
       title: '',
       tagline: '',
       description: '',
@@ -1035,14 +1230,30 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
       dueDate: '2026-11-29',
       skills: 'Technical Analysis, Execution Rigor'
     });
+
+    // Persist to real Firestore database (`intern_allotted_tasks`) + local cache
+    const res = await saveAllottedTaskToDb(newTask);
+    const deptLabel = targetRoleId === 'all'
+      ? 'All Departments'
+      : (INTERN_ROLES.find(r => r.id === targetRoleId)?.shortTitle || targetRoleId);
+    if (res.ok) {
+      setTaskSyncBanner({
+        type: 'success',
+        message: `Task "${newTask.title}" saved to database (${deptLabel} • ${normWeek}).`
+      });
+    } else {
+      setTaskSyncBanner({
+        type: 'error',
+        message: `Saved locally, but cloud database sync failed: ${res.error}`
+      });
+    }
+    setTimeout(() => setTaskSyncBanner(null), 5000);
   };
 
-  const handleDeleteTask = (taskId) => {
+  const handleDeleteTask = async (taskId) => {
     if (window.confirm('Delete this allotted task from the curriculum?')) {
       setAllottedTasks(prev => prev.filter(t => t.id !== taskId));
-      try {
-        deleteDoc(doc(db, 'intern_allotted_tasks', taskId)).catch(() => {});
-      } catch (_) {}
+      await deleteAllottedTaskFromDb(taskId);
     }
   };
 
@@ -1128,7 +1339,7 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
   }, [session, activeRole]);
 
   // Handle Login with ID/Email & Passcode (STRICT: ONLY SELECTED BATCH 01 INTERNS)
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setLoginError('');
     const cleanId = loginId.trim().toUpperCase();
@@ -1174,36 +1385,69 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
       return;
     }
 
-    // Check if user is in pending / unselected applicants list
-    const pendingMatch = pendingApplicantsData.find(p => 
-      (p.email && p.email.toUpperCase() === cleanId) ||
-      (p.name && p.name.toUpperCase() === cleanId)
-    );
-    if (pendingMatch) {
-      setLoginError(`Application Status: ${pendingMatch.status.toUpperCase()}. You are not currently accepted for Batch 01. Only accepted Batch 01 candidates have access.`);
-      return;
+    const matchInternRecord = (i) =>
+      (i.id && String(i.id).toUpperCase().trim() === cleanId) ||
+      (i.refId && String(i.refId).toUpperCase().trim() === cleanId) ||
+      (i.email && String(i.email).toUpperCase().trim() === cleanId) ||
+      (i.name && String(i.name).toUpperCase().trim() === cleanId) ||
+      (i.docId && String(i.docId).toUpperCase().trim() === cleanId);
+
+    // 1. Check against live Batch 01 roster FIRST (includes realInternsData, cloudAcceptedInterns, and Founder overrides)
+    let matched = internRoster.find(matchInternRecord);
+
+    // 2. If not found in memory yet, check live Firestore `applications` + `intern_roster` before rejecting
+    let liveNonAcceptedStatus = null;
+    if (!matched) {
+      try {
+        const [allApps, freshOverrides] = await Promise.all([
+          fetchInternsList('all'),
+          fetchRosterOverridesOnce()
+        ]);
+        const freshAcceptedApps = allApps
+          .filter(a => a.applicationStatus === 'accepted' || a.status === 'active' || a.status === 'graduated')
+          .map(mapCloudAcceptedIntern);
+        if (freshAcceptedApps.length > 0) {
+          setCloudAcceptedInterns(freshAcceptedApps);
+        }
+        const freshRoster = applyRosterOverrides(mergeInternLists(realInternsData, freshAcceptedApps), freshOverrides);
+        matched = freshRoster.find(matchInternRecord);
+
+        if (!matched) {
+          const liveAppMatch = allApps.find(matchInternRecord);
+          if (liveAppMatch) {
+            liveNonAcceptedStatus = liveAppMatch.applicationStatus || liveAppMatch.status || 'pending';
+          }
+        }
+      } catch (_) {}
     }
 
-    // Check against real accepted 20 roster by id, refId, email, or name
-    const matched = REAL_SELECTED_INTERNS.find(i => 
-      (i.id && i.id.toUpperCase() === cleanId) || 
-      (i.refId && i.refId.toUpperCase() === cleanId) ||
-      (i.email && i.email.toUpperCase() === cleanId) ||
-      (i.name && i.name.toUpperCase() === cleanId) ||
-      (i.docId && i.docId.toUpperCase() === cleanId)
-    );
-
     if (!matched) {
+      if (liveNonAcceptedStatus) {
+        setLoginError(`Application Status: ${String(liveNonAcceptedStatus).toUpperCase()}. You are not currently accepted for Batch 01. Only accepted Batch 01 candidates have access.`);
+        return;
+      }
+      const pendingMatch = pendingApplicantsData.find(p =>
+        (p.email && p.email.toUpperCase() === cleanId) ||
+        (p.name && p.name.toUpperCase() === cleanId)
+      );
+      if (pendingMatch) {
+        setLoginError(`Application Status: ${pendingMatch.status.toUpperCase()}. You are not currently accepted for Batch 01. Only accepted Batch 01 candidates have access.`);
+        return;
+      }
       setLoginError('Access Restricted: Only verified, selected Batch 01 interns can log in. If you applied, your application is still pending review.');
       return;
     }
 
+    const matchedDigits = String(matched.refId || matched.id || '').replace(/[^0-9]/g, '');
+    const matchedLast4 = matchedDigits.slice(-4);
     const validPass = ['LUMIXORA2026', 'LMX@2026', 'PASS2026', 'INTERN2026', 'LMX@BATCH01'];
     const passMatches = 
       validPass.includes(cleanPass.toUpperCase()) ||
-      cleanPass.startsWith('LMX@') ||
-      (matched.passcode && cleanPass.toUpperCase() === matched.passcode.toUpperCase()) ||
-      (matched.accessPin && cleanPass === matched.accessPin);
+      cleanPass.toUpperCase().startsWith('LMX@') ||
+      (matchedDigits && cleanPass.toUpperCase() === `LMX@${matchedDigits}`) ||
+      (matchedLast4 && cleanPass.toUpperCase() === `LMX@${matchedLast4}`) ||
+      (matched.passcode && cleanPass.toUpperCase() === String(matched.passcode).toUpperCase().trim()) ||
+      (matched.accessPin && cleanPass.toUpperCase() === String(matched.accessPin).toUpperCase().trim());
 
     if (!passMatches) {
       setLoginError('Invalid Passcode. Please verify your confidential passcode or contact your track lead.');
@@ -1275,13 +1519,20 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
       return;
     }
 
-    const matched = REAL_SELECTED_INTERNS.find(i => 
-      (i.id && i.id.toUpperCase() === clean) || 
-      (i.refId && i.refId.toUpperCase() === clean) ||
-      (i.email && i.email.toUpperCase() === clean) ||
-      (i.name && i.name.toUpperCase() === clean) ||
-      (i.docId && i.docId.toUpperCase() === clean)
-    );
+    const matchRecord = (i) =>
+      (i.id && String(i.id).toUpperCase().trim() === clean) ||
+      (i.refId && String(i.refId).toUpperCase().trim() === clean) ||
+      (i.email && String(i.email).toUpperCase().trim() === clean) ||
+      (i.name && String(i.name).toUpperCase().trim() === clean) ||
+      (i.docId && String(i.docId).toUpperCase().trim() === clean);
+
+    let matched = internRoster.find(matchRecord);
+    if (!matched) {
+      try {
+        const freshAcceptedApps = (await fetchInternsList('accepted')).map(mapCloudAcceptedIntern);
+        matched = freshAcceptedApps.find(matchRecord);
+      } catch (_) {}
+    }
 
     if (!matched) {
       setLoginError('No accepted Batch 01 intern found matching that ID or email. Please verify your credentials.');
@@ -1416,11 +1667,19 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
     }, 900);
   };
 
-  // Filtered 48 roster
+  // Filtered live roster (with search + role filter)
   const filteredRoster = useMemo(() => {
-    if (selectedRosterFilter === 'all') return REAL_48_INTERNS;
-    return REAL_48_INTERNS.filter(i => i.roleId === selectedRosterFilter);
-  }, [selectedRosterFilter]);
+    const q = cohortSearch.trim().toLowerCase();
+    return internRoster.filter(i => {
+      const roleMatch = selectedRosterFilter === 'all' || i.roleId === selectedRosterFilter;
+      const searchMatch = !q
+        || (i.name || '').toLowerCase().includes(q)
+        || (i.id || '').toLowerCase().includes(q)
+        || (i.email || '').toLowerCase().includes(q)
+        || (i.college || '').toLowerCase().includes(q);
+      return roleMatch && searchMatch;
+    });
+  }, [internRoster, selectedRosterFilter, cohortSearch]);
 
   // ─────────────────────────────────────────────────────────────────────────────
   // 1. UNIQUE INTERN LOGIN SCREEN — Ultra-Modern Executive Obsidian Grade
@@ -2110,6 +2369,28 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
         </div>
       )}
 
+      {/* ── DATABASE SYNC TOAST BANNER ── */}
+      {taskSyncBanner && (
+        <div
+          className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-xs font-bold animate-fade-in ${
+            taskSyncBanner.type === 'error'
+              ? 'bg-red-500/15 border-red-500/40 text-red-200'
+              : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {taskSyncBanner.type === 'error' ? <AlertCircle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
+            <span>{taskSyncBanner.message}</span>
+          </div>
+          <button
+            onClick={() => setTaskSyncBanner(null)}
+            className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* ── 1. MISSION CONTROL VIEW (Flagship Hero + Bento + 3D Studio) ── */}
       {activeTab === 'mission_control' && (
         <NexusMissionControl
@@ -2117,6 +2398,7 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
           activeRole={activeRole}
           onNavigateTab={setInternActiveTab}
           allottedTasks={roleAllottedTasks}
+          allAllottedTasks={allottedTasks}
           submissions={submissions}
           isFounder={isFounder}
           onOpenPostTaskModal={() => {
@@ -2138,7 +2420,8 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
           }}
           isLightMode={isLightMode}
           setIsLightMode={setIsLightMode}
-          onSelectRole={(role) => setViewingRoleId(role.id)}
+          scholarsCount={internRoster.length}
+          onSelectRole={(role) => setViewingRoleId(typeof role === 'string' ? role : role?.id)}
         />
       )}
 
@@ -2148,9 +2431,10 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
           session={session}
           activeRole={activeRole}
           onNavigateTab={setInternActiveTab}
-          allottedTasks={roleAllottedTasks}
+          allottedTasks={allottedTasks}
           submissions={submissions}
           isFounder={isFounder}
+          onSelectRole={(role) => setViewingRoleId(typeof role === 'string' ? role : role?.id)}
           onOpenSubmitModal={(task) => {
             setSelectedDeliverableId(task?.id || '');
             setInternActiveTab('submission_studio');
@@ -2165,6 +2449,7 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
           activeRole={activeRole}
           onNavigateTab={setInternActiveTab}
           isFounder={isFounder}
+          internRoster={internRoster}
         />
       )}
 
@@ -2174,14 +2459,24 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
           session={session}
           activeRole={activeRole}
           onNavigateTab={setInternActiveTab}
-          allottedTasks={roleAllottedTasks}
+          allottedTasks={allottedTasks}
           submissions={submissions}
-          onSaveSubmission={(newSub) => {
-            setSubmissions(prev => [newSub, ...prev]);
-            try {
-              const key = `lumixora_intern_submissions_${session?.id}`;
-              localStorage.setItem(key, JSON.stringify([newSub, ...submissions]));
-            } catch (_) {}
+          initialTask={allottedTasks.find(t => t.id === selectedDeliverableId) || null}
+          isFounder={isFounder}
+          isLightMode={isLightMode}
+          onSaveSubmission={async (newSub) => {
+            setSubmissions(prev => {
+              const idx = prev.findIndex(s => s.id === newSub.id);
+              const next = idx >= 0
+                ? prev.map((s, i) => (i === idx ? newSub : s))
+                : [newSub, ...prev];
+              try {
+                const key = `lumixora_intern_submissions_${session?.id}`;
+                localStorage.setItem(key, JSON.stringify(next));
+              } catch (_) {}
+              return next;
+            });
+            return await saveInternSubmissionToDb(newSub);
           }}
         />
       )}
@@ -2320,27 +2615,54 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
       {/* ───────────────────────────────────────────────────────────────────────────── */}
       {activeTab === 'cohort' && (
         <div className="space-y-4 animate-fade-in">
-          <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+          <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-3">
             <div>
               <h3 className="text-base font-black text-white">
-                Batch 01 Selected Cohort Directory ({REAL_SELECTED_INTERNS.length} Total)
+                Batch 01 Selected Cohort Directory ({internRoster.length} Total)
               </h3>
               <p className="text-xs text-gray-400">
-                10 Research • 6 Content Creation • 3 Software Testing • 1 Marketing
+                {INTERN_ROLES.map(r => `${internRoster.filter(i => i.roleId === r.id).length} ${r.shortTitle}`).join(' • ')}
               </p>
             </div>
 
-            {/* Role Filter Pills */}
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button
-                onClick={() => setSelectedRosterFilter('all')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  selectedRosterFilter === 'all' ? 'bg-white/20 text-white' : 'text-gray-400 hover:text-white bg-white/5'
-                }`}
-              >
-                All ({REAL_SELECTED_INTERNS.length})
-              </button>
-              {INTERN_ROLES.map(r => (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={cohortSearch}
+                  onChange={e => setCohortSearch(e.target.value)}
+                  placeholder="Search intern, ID, or email..."
+                  className="pl-8 pr-3 py-1.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-cyan-400 w-52"
+                />
+              </div>
+
+              {isFounder && (
+                <button
+                  type="button"
+                  onClick={handleOpenAddIntern}
+                  className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md cursor-pointer transition-all"
+                >
+                  <PlusCircle className="w-3.5 h-3.5" />
+                  <span>Add Intern</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Role Filter Pills */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              onClick={() => setSelectedRosterFilter('all')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                selectedRosterFilter === 'all' ? 'bg-white/20 text-white' : 'text-gray-400 hover:text-white bg-white/5'
+              }`}
+            >
+              All ({internRoster.length})
+            </button>
+            {INTERN_ROLES.map(r => {
+              const roleCount = internRoster.filter(i => i.roleId === r.id).length;
+              return (
                 <button
                   key={r.id}
                   onClick={() => setSelectedRosterFilter(r.id)}
@@ -2348,28 +2670,42 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
                     selectedRosterFilter === r.id ? r.bgBadge : 'text-gray-400 hover:text-white bg-white/5'
                   }`}
                 >
-                  {r.shortTitle} ({r.count})
+                  {r.shortTitle} ({roleCount})
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-            {filteredRoster.map(intern => (
+            {filteredRoster.map(intern => {
+              const internSubs = submissions.filter(s =>
+                s.internId === intern.id ||
+                s.internId === intern.refId ||
+                (intern.email && s.internEmail && s.internEmail.toLowerCase() === intern.email.toLowerCase())
+              );
+              const approvedForIntern = internSubs.filter(s => s.status === 'approved').length;
+
+              return (
               <div
                 key={intern.id}
                 className="p-4 rounded-2xl bg-[#0c101c] border border-white/10 hover:border-cyan-500/30 transition-all flex flex-col justify-between space-y-3 shadow-lg"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h4 className="text-xs font-black text-white">{intern.name}</h4>
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-black text-white truncate">{intern.name}</h4>
                     <span className="text-[10px] font-mono text-cyan-300 font-bold block">
                       {intern.id}
                     </span>
                   </div>
-                  <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                    {intern.status}
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
+                      internSubs.length > 0
+                        ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                    }`}>
+                      {internSubs.length > 0 ? `${internSubs.length} Submitted` : intern.status}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="text-[11px] text-gray-400 space-y-1">
@@ -2377,33 +2713,62 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
                   <p className="truncate">{intern.college}</p>
                   <p className="text-gray-400 font-mono text-[10px] truncate">{intern.branch} • {intern.currentYear}</p>
                   <p className="text-cyan-400/80 font-mono text-[10px] truncate">{intern.email}</p>
+                  {intern.phone && (
+                    <p className="text-gray-400 font-mono text-[10px] truncate">{intern.phone}</p>
+                  )}
                 </div>
 
                 <div className="pt-2 border-t border-white/5 space-y-2">
                   <div className="flex justify-between items-center text-[10px]">
                     <span className="text-gray-400 font-bold">
-                      Batch: <span className="text-emerald-400">Batch 01 • Active</span>
+                      Submissions: <span className={internSubs.length > 0 ? 'text-cyan-300' : 'text-gray-400'}>{internSubs.length} ({approvedForIntern} Approved)</span>
                     </span>
                     <span className="text-gray-400">
-                      Lead: <span className="text-cyan-400 font-bold">{intern.lead.split('&')[0]}</span>
+                      Lead: <span className="text-cyan-400 font-bold">{(intern.lead || 'Shaik Sowban').split('&')[0]}</span>
                     </span>
                   </div>
 
-                  <button
-                    onClick={() => {
-                      const internRole = INTERN_ROLES.find(r => r.id === intern.roleId) || INTERN_ROLES[0];
-                      setSelectedEvalIntern(intern);
-                      setSelectedEvalDeliverable(internRole.deliverables[0]);
-                      setEvaluatorDrawerOpen(true);
-                    }}
-                    className="w-full py-1.5 px-2.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
-                    <span>Review & Grade Tasks</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => {
+                        const internTask = allottedTasks.find(t =>
+                          !t.roleId || t.roleId === 'all' || t.roleId === intern.roleId || t.department === intern.roleId
+                        ) || null;
+                        setSelectedEvalIntern(intern);
+                        setSelectedEvalDeliverable(internTask);
+                        setEvaluatorDrawerOpen(true);
+                      }}
+                      className="flex-1 py-1.5 px-2.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
+                      <span>{internSubs.length > 0 ? `Review (${internSubs.length})` : 'Review'}</span>
+                    </button>
+
+                    {isFounder && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditIntern(intern)}
+                          className="p-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 cursor-pointer transition-all"
+                          title="Edit intern details"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteIntern(intern)}
+                          className="p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 cursor-pointer transition-all"
+                          title="Delete intern from roster"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -2993,7 +3358,7 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
                     <User className="w-3.5 h-3.5" />
                     <span>1. To Whom It Should Be Issued (Recipient Selection)</span>
                   </span>
-                  <span className="text-[10px] text-gray-400">Total 48 Selected Interns</span>
+                  <span className="text-[10px] text-gray-400">Total {internRoster.length} Selected Interns</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3005,8 +3370,8 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
                       className="w-full px-3 py-2 rounded-xl bg-black/60 border border-white/15 text-white focus:outline-none focus:border-cyan-400 text-xs cursor-pointer"
                     >
                       <option value="custom">✍️ Custom Student / External Recipient...</option>
-                      <optgroup label="Batch 01 Cohort Interns (48 Total)">
-                        {REAL_SELECTED_INTERNS.map(intern => (
+                      <optgroup label={`Batch 01 Cohort Interns (${internRoster.length} Total)`}>
+                        {internRoster.map(intern => (
                           <option key={intern.id} value={intern.id}>
                             {intern.name} ({intern.id}) — {intern.roleTitle}
                           </option>
@@ -3285,6 +3650,198 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
         </div>
       )}
 
+      {/* ── FOUNDER EDIT / ADD INTERN DETAILS MODAL ── */}
+      {internModalOpen && isFounder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+          <div className="relative w-full max-w-2xl bg-[#0c101c] border border-cyan-500/30 rounded-2xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center">
+                  <User className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-white">
+                    {internForm.isNew ? 'Add New Batch 01 Intern' : `Edit Intern Details — ${internForm.id}`}
+                  </h3>
+                  <p className="text-[11px] text-gray-400">
+                    Changes save to Firestore and take effect immediately across Login &amp; Directory.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInternModalOpen(false)}
+                className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveInternDetails} className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-gray-300 font-bold block mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={internForm.name}
+                    onChange={e => setInternForm(p => ({ ...p, name: e.target.value }))}
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400 font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="text-gray-300 font-bold block mb-1">Intern ID *</label>
+                  <input
+                    type="text"
+                    required
+                    readOnly={!internForm.isNew}
+                    value={internForm.id}
+                    onChange={e => setInternForm(p => ({ ...p, id: e.target.value }))}
+                    className={`w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-cyan-300 outline-none font-mono ${!internForm.isNew ? 'opacity-70 cursor-not-allowed' : 'focus:border-cyan-400'}`}
+                  />
+                </div>
+                <div>
+                  <label className="text-gray-300 font-bold block mb-1">Registered Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={internForm.email}
+                    onChange={e => setInternForm(p => ({ ...p, email: e.target.value }))}
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-gray-300 font-bold block mb-1">Phone Number</label>
+                  <input
+                    type="text"
+                    value={internForm.phone}
+                    onChange={e => setInternForm(p => ({ ...p, phone: e.target.value }))}
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-gray-300 font-bold block mb-1">Department / Track</label>
+                  <select
+                    value={internForm.roleId}
+                    onChange={e => {
+                      const nextId = e.target.value;
+                      const roleObj = INTERN_ROLES.find(r => r.id === nextId);
+                      setInternForm(p => ({
+                        ...p,
+                        roleId: nextId,
+                        roleTitle: roleObj ? `${roleObj.shortTitle} Intern` : p.roleTitle
+                      }));
+                    }}
+                    className="w-full bg-[#121829] border border-white/15 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400"
+                  >
+                    {INTERN_ROLES.map(r => (
+                      <option key={r.id} value={r.id}>{r.title}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-gray-300 font-bold block mb-1">Role Title</label>
+                  <input
+                    type="text"
+                    value={internForm.roleTitle}
+                    onChange={e => setInternForm(p => ({ ...p, roleTitle: e.target.value }))}
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-gray-300 font-bold block mb-1">College / Institution</label>
+                  <input
+                    type="text"
+                    value={internForm.college}
+                    onChange={e => setInternForm(p => ({ ...p, college: e.target.value }))}
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-gray-300 font-bold block mb-1">Branch</label>
+                    <input
+                      type="text"
+                      value={internForm.branch}
+                      onChange={e => setInternForm(p => ({ ...p, branch: e.target.value }))}
+                      className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-gray-300 font-bold block mb-1">Year</label>
+                    <input
+                      type="text"
+                      value={internForm.currentYear}
+                      onChange={e => setInternForm(p => ({ ...p, currentYear: e.target.value }))}
+                      className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-gray-300 font-bold block mb-1">Status</label>
+                  <select
+                    value={internForm.status}
+                    onChange={e => setInternForm(p => ({ ...p, status: e.target.value }))}
+                    className="w-full bg-[#121829] border border-white/15 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400"
+                  >
+                    <option value="Selected (Batch 01)">Selected (Batch 01)</option>
+                    <option value="Active">Active</option>
+                    <option value="On Hold">On Hold</option>
+                    <option value="Graduated">Graduated</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-gray-300 font-bold block mb-1">Track Lead</label>
+                  <input
+                    type="text"
+                    value={internForm.lead}
+                    onChange={e => setInternForm(p => ({ ...p, lead: e.target.value }))}
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-white outline-none focus:border-cyan-400"
+                  />
+                </div>
+                <div>
+                  <label className="text-gray-300 font-bold block mb-1">Portal Passcode</label>
+                  <input
+                    type="text"
+                    value={internForm.passcode}
+                    onChange={e => setInternForm(p => ({ ...p, passcode: e.target.value }))}
+                    placeholder="LMX@1234"
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-emerald-300 outline-none focus:border-cyan-400 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-gray-300 font-bold block mb-1">Access PIN</label>
+                  <input
+                    type="text"
+                    value={internForm.accessPin}
+                    onChange={e => setInternForm(p => ({ ...p, accessPin: e.target.value }))}
+                    placeholder="1234"
+                    className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-emerald-300 outline-none focus:border-cyan-400 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-2 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setInternModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-black flex items-center gap-1.5 shadow-md cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{internForm.isNew ? 'Add Intern' : 'Save Changes'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Evaluator Review & Grading Drawer */}
       <EvaluatorReviewDrawer
         isOpen={evaluatorDrawerOpen}
@@ -3292,22 +3849,16 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
         deliverable={selectedEvalDeliverable}
         intern={selectedEvalIntern || session}
         role={activeRole}
-        allInterns={REAL_SELECTED_INTERNS}
-        onSaveEvaluation={(updatedSub, evaluatedIntern) => {
-          const currentId = session?.id || currentInternId;
-          const targetId = evaluatedIntern?.id || evaluatedIntern?.refId;
-          if (!targetId || targetId === currentId || evaluatedIntern?.email === session?.email) {
-            setSubmissions(prev => {
-              const updated = [...prev.filter(s => s.deliverableId !== updatedSub.deliverableId && s.id !== updatedSub.id), updatedSub];
-              return updated;
-            });
-          }
-          try {
-            const saved = localStorage.getItem(`lumixora_intern_submissions_${currentId}`);
-            if (saved) {
-              setSubmissions(JSON.parse(saved));
-            }
-          } catch (_) {}
+        allInterns={internRoster}
+        allSubmissions={submissions}
+        allTasks={allottedTasks}
+        onSaveEvaluation={(updatedSub) => {
+          setSubmissions(prev => {
+            const idx = prev.findIndex(s => s.id === updatedSub.id || (s.deliverableId === updatedSub.deliverableId && s.internId === updatedSub.internId));
+            return idx >= 0
+              ? prev.map((s, i) => (i === idx ? updatedSub : s))
+              : [updatedSub, ...prev];
+          });
         }}
       />
 

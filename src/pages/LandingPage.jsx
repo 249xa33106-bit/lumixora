@@ -1,25 +1,130 @@
+import React, { useState, useEffect } from 'react';
+import {
+  ArrowRight, ChevronRight, ChevronDown, CheckCircle2,
+  BookOpen, Code, Hammer, Award, Briefcase,
+  Sparkles, Film, Brain, Target, Layers,
+  Users, Building2, GraduationCap, Shield,
+  Send, Menu, X, ExternalLink, Compass
+} from 'lucide-react';
 import { supabase } from '../config/supabase';
 import { callAICompletion } from '../services/aiService';
-import React, { useState, useEffect } from 'react';
-import { 
-  ArrowRight, Sparkles, CheckCircle2, ChevronRight, Brain, Code, Rocket, 
-  Trophy, Users, Target, Activity, Zap, Shield, Flame, Briefcase, Building2, 
-  GraduationCap, Globe, ExternalLink, Play, ChevronDown, Check, Star, 
-  Compass, Laptop, Award, BarChart3, TrendingUp, Layers, Terminal, Sparkle,
-  Search, BookOpen, Clock, Heart, Send, HelpCircle, X, Lock, CheckCircle, Mail,
-  Film
-} from 'lucide-react';
 import CampusAmbassadorModal from '../components/CampusAmbassadorModal';
 import OurTeamPortal from './OurTeamPortal';
-import Realistic3DLogo from '../components/Realistic3DLogo';
-import HolographicGlassCockpit from '../components/HolographicGlassCockpit';
-import StudentEvolutionSlider from '../components/StudentEvolutionSlider';
 import PlacementGapDiagnosticModal from '../components/PlacementGapDiagnosticModal';
 import LandingCodeCinema from '../components/landing/LandingCodeCinema';
 
+const JOURNEY_STAGES = [
+  {
+    id: 'learn',
+    number: '01',
+    title: 'LEARN',
+    subtitle: 'Build foundational knowledge',
+    icon: BookOpen,
+    description:
+      'Master university curricula and core engineering concepts with structured notes, AI-powered doubt solving, and interactive classroom sessions.',
+    highlights: ['Curated University Notes & Syllabus', 'AI Solver & Notes AI', 'Boloclass & SpeakVerse Labs'],
+    ctaLabel: 'Explore Learnverse'
+  },
+  {
+    id: 'build',
+    number: '02',
+    title: 'BUILD',
+    subtitle: 'Create real-world projects',
+    icon: Hammer,
+    description:
+      'Turn theory into production-grade software. Follow guided project architectures, collaborate with peers, and ship portfolio-ready work.',
+    highlights: ['Guided Full-Stack & AI Projects', 'CodeCinema Architecture Visuals', 'Team & Squad Workspaces'],
+    ctaLabel: 'Explore Buildverse'
+  },
+  {
+    id: 'prove',
+    number: '03',
+    title: 'PROVE',
+    subtitle: 'Demonstrate verified skills',
+    icon: Award,
+    description:
+      'Earn cryptographic proof-of-skill credentials, complete coding challenges, and build an evidence-backed Career Twin profile.',
+    highlights: ['Verified Skill Credentials', 'Code Arena Benchmarks', 'Live Career Twin Readiness Score'],
+    ctaLabel: 'Explore Codeverse'
+  },
+  {
+    id: 'prepare',
+    number: '04',
+    title: 'PREPARE',
+    subtitle: 'Become placement-ready',
+    icon: Target,
+    description:
+      'Train with company-specific aptitude tests, AI mock interviews, and resume intelligence tailored to top engineering recruiters.',
+    highlights: ['AI Mock Interviews', 'Aptitude & Company Papers', 'Resume Intelligence'],
+    ctaLabel: 'Open Placement Commander'
+  },
+  {
+    id: 'connect',
+    number: '05',
+    title: 'CONNECT',
+    subtitle: 'Discover opportunities',
+    icon: Briefcase,
+    description:
+      'Get matched with internships, hackathons, campus drives, and hiring partners based on your verified skills and project evidence.',
+    highlights: ['Curated Internships & Hackathons', 'Campus Placement Drives', 'Direct Recruiter Visibility'],
+    ctaLabel: 'Explore Connectverse'
+  }
+];
+
+const ECOSYSTEM_MODULES = [
+  {
+    id: 'learnverse',
+    name: 'LEARNVERSE',
+    tagline: 'Learning & Academic Support',
+    description: 'Structured semester notes, syllabus-aligned resources, AI Solver, Notes AI, Boloclass, and SpeakVerse.',
+    accent: 'border-[#C89B3C]/40 bg-[#FAF8F5]'
+  },
+  {
+    id: 'codeverse',
+    name: 'CODEVERSE',
+    tagline: 'Coding Practice & Code Arena',
+    description: 'Interactive coding practice, algorithmic benchmarks, and CodeCinema visual architecture breakdowns.',
+    accent: 'border-[#2D5BFF]/30 bg-[#FAF8F5]'
+  },
+  {
+    id: 'buildverse',
+    name: 'BUILDVERSE',
+    tagline: 'Projects & Practical Development',
+    description: 'Curated project suggestions, milestone tracking, and real-world engineering builds.',
+    accent: 'border-[#0B1B3B]/20 bg-[#FAF8F5]'
+  },
+  {
+    id: 'careerverse',
+    name: 'CAREERVERSE',
+    tagline: 'Career & Placement Preparation',
+    description: 'Placement Commander, Aptitude Tests, AI Mock Interviews, and Resume Intelligence.',
+    accent: 'border-[#C89B3C]/40 bg-[#FAF8F5]'
+  },
+  {
+    id: 'connectverse',
+    name: 'CONNECTVERSE',
+    tagline: 'Opportunities & Networking',
+    description: 'Verified opportunities, hackathons, campus ambassador leadership, and achievements.',
+    accent: 'border-[#2D5BFF]/30 bg-[#FAF8F5]'
+  }
+];
+
+const SUPPORTING_FEATURES = [
+  'AI Solver',
+  'Notes AI',
+  'SpeakVerse',
+  'Boloclass',
+  'Aptitude Tests',
+  'AI Mock Interviews',
+  'Resume Intelligence',
+  'Project Suggestions',
+  'Opportunities',
+  'Gamification & Achievements'
+];
+
 export default function LandingPage({ onLoginClick }) {
-  // Navigation & modals
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState(null);
   const [showTeamPortal, setShowTeamPortal] = useState(false);
   const [showDiagnosticModal, setShowDiagnosticModal] = useState(false);
   const [showAmbassadorModal, setShowAmbassadorModal] = useState(() => {
@@ -30,25 +135,23 @@ export default function LandingPage({ onLoginClick }) {
     return false;
   });
 
-  // Audience selector tabs: 'students', 'colleges', 'employers'
-  const [selectedAudience, setSelectedAudience] = useState('students');
+  // Section 02: Interactive 5-stage journey
+  const [activeStageId, setActiveStageId] = useState('learn');
+  const activeStage = JOURNEY_STAGES.find((s) => s.id === activeStageId) || JOURNEY_STAGES[0];
 
-  // Interactive Career Twin Demo State
+  // Section 03: Interactive Career Twin & AI Mentor
   const [activeCompetency, setActiveCompetency] = useState('Problem Solving');
-  const [careerPath, setCareerPath] = useState('Software Developer');
-
-  // Interactive AI Mentor Chat Demo State
   const [mentorInput, setMentorInput] = useState('');
   const [mentorHistory, setMentorHistory] = useState([
     {
       sender: 'mentor',
-      text: "Hello! I am your Lumixora AI Career Mentor. I've analyzed your Career Twin (78% readiness for Software Developer). Would you like to debug your Dynamic Programming code, prepare for your technical interview, or review project milestones?"
+      text: "Hello! I'm your Lumixora AI Career Mentor. Ask me how to prepare for software engineering placements, structure a project, or close skill gaps."
     }
   ]);
   const [isMentorTyping, setIsMentorTyping] = useState(false);
 
-  // FAQ Accordion State
-  const [openFaq, setOpenFaq] = useState(null);
+  // Section 05: Audience perspective tabs
+  const [selectedAudience, setSelectedAudience] = useState('students');
 
   // Live Supabase platform statistics
   const [liveStats, setLiveStats] = useState({
@@ -65,9 +168,8 @@ export default function LandingPage({ onLoginClick }) {
           supabase.from('users').select('college'),
           supabase.from('notes').select('*', { count: 'exact', head: true })
         ]);
-
         if (usersRes.data) {
-          const rawColleges = usersRes.data.map(u => (u.college || '').trim()).filter(c => c && c.length > 2);
+          const rawColleges = usersRes.data.map((u) => (u.college || '').trim()).filter((c) => c && c.length > 2);
           const uniqueColleges = new Set(rawColleges);
           setLiveStats({
             usersCount: usersRes.data.length,
@@ -83,7 +185,6 @@ export default function LandingPage({ onLoginClick }) {
     fetchLiveStats();
   }, []);
 
-  // Sync hash routing for campus ambassador
   useEffect(() => {
     const handleHashCheck = () => {
       if (typeof window !== 'undefined' && window.location.hash) {
@@ -97,7 +198,6 @@ export default function LandingPage({ onLoginClick }) {
     return () => window.removeEventListener('hashchange', handleHashCheck);
   }, []);
 
-  // Referral detection
   useEffect(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -107,1667 +207,918 @@ export default function LandingPage({ onLoginClick }) {
           localStorage.setItem('lumixora_referral_code', refCode.trim().toUpperCase());
           if (typeof onLoginClick === 'function') onLoginClick('student');
         }
-      } catch (e) {}
+      } catch {
+        // ignore
+      }
     }
   }, [onLoginClick]);
 
+  const scrollToSection = (id) => {
+    setOpenDropdown(null);
+    setMobileMenuOpen(false);
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const handleMentorSend = async (e) => {
     e?.preventDefault();
-    if (!mentorInput.trim()) return;
+    if (!mentorInput.trim() || isMentorTyping) return;
     const userMsg = mentorInput.trim();
     setMentorInput('');
-    setMentorHistory(prev => [...prev, { sender: 'user', text: userMsg }]);
+    setMentorHistory((prev) => [...prev, { sender: 'user', text: userMsg }]);
     setIsMentorTyping(true);
-
-    const q = userMsg.toLowerCase().trim();
-
-    // 1. Instant smart intent detector for zero latency on common prompts
-    const isIdentity = q.includes('who are you') || q.includes('who r u') || q === 'who r u' || q === 'who are u' || q.includes('what are you') || q.includes('your name');
-    const isGreeting = ['hi', 'hlo', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening', 'sup', 'yo', 'namaste'].some(g => q === g || q.startsWith(g + ' ') || q.startsWith(g + '!'));
-
-    if (isIdentity) {
-      setTimeout(() => {
-        setIsMentorTyping(false);
-        const reply = "I am your **Lumixora AI Career Mentor** (Autonomous Career Twin Agent v2.5)! 🧠\n\nI continuously analyze your student skill vector, assess your job readiness for roles like **" + careerPath + "**, provide instant DSA feedback, run mock technical interviews, and guide your path toward high-tier placements.";
-        setMentorHistory(prev => [...prev, { sender: 'mentor', text: reply }]);
-      }, 350);
-      return;
-    }
-
-    if (isGreeting) {
-      setTimeout(() => {
-        setIsMentorTyping(false);
-        const reply = "Hello! 👋 Great to connect with you. I am actively monitoring your Career Twin metrics (" + careerPath + " — 78% readiness).\n\nWhat would you like to work on right now? We can test your DSA algorithms in Code Arena, review your resume benchmarks, or simulate a live technical interview!";
-        setMentorHistory(prev => [...prev, { sender: 'mentor', text: reply }]);
-      }, 350);
-      return;
-    }
-
-    // 2. Dynamic AI LLM completion with prompt grounding
     try {
-      const systemPrompt = `You are Lumixora AI Career Mentor, an intelligent career copilot for university engineering students. The user is currently training for the role of '${careerPath}' (Career Twin readiness is 78%). Answer concisely, professionally, with actionable engineering advice, code tips, or encouragement. Keep response under 3-4 sentences.`;
-      const aiReply = await callAICompletion({
+      const reply = await callAICompletion({
         messages: [
-          { role: 'system', content: systemPrompt },
+          {
+            role: 'system',
+            content: 'You are the Lumixora AI Career Mentor. Keep your answer concise (2-3 sentences), practical, and encouraging for an engineering student.'
+          },
           { role: 'user', content: userMsg }
         ],
-        temperature: 0.6,
-        maxTokens: 200
+        maxTokens: 250
       });
-
+      const replyText = typeof reply === 'string' ? reply.trim() : (reply?.text || reply?.content || '').trim();
+      setMentorHistory((prev) => [
+        ...prev,
+        {
+          sender: 'mentor',
+          text:
+            replyText ||
+            'Focus on building one end-to-end project in Buildverse and verifying your DSA fundamentals in Codeverse before your next mock interview.'
+        }
+      ]);
+    } catch {
+      setMentorHistory((prev) => [
+        ...prev,
+        {
+          sender: 'mentor',
+          text: 'Focus on building one end-to-end project in Buildverse and verifying your DSA fundamentals in Codeverse before your next mock interview.'
+        }
+      ]);
+    } finally {
       setIsMentorTyping(false);
-      const finalReply = aiReply || `Great question! For ${careerPath}, prioritize mastering core Data Structures & Algorithms, building full-stack projects on GitHub, and tracking your weekly progress in Lumixora's Build Studio.`;
-      setMentorHistory(prev => [...prev, { sender: 'mentor', text: finalReply }]);
-    } catch (err) {
-      setIsMentorTyping(false);
-      let fallbackReply = `Great question! For ${careerPath}, prioritize practicing coding challenges in Code Arena and completing your milestones in the Build Studio.`;
-      if (q.includes('interview')) {
-        fallbackReply = "Let's run a rapid technical screening! 🎯 Question: Can you explain how database indexing works under the hood and why B-Trees are preferred over Hash Indexes for range queries?";
-      } else if (q.includes('project')) {
-        fallbackReply = "Your engineering portfolio is key! 🚀 Connecting your verified GitHub repositories to Build Studio unlocks the 'Verified Ship' badge and boosts your placement score.";
-      }
-      setMentorHistory(prev => [...prev, { sender: 'mentor', text: fallbackReply }]);
     }
   };
 
-  const handleAuth = (type = 'student') => {
-    if (type === 'intern') {
-      try {
-        localStorage.removeItem('lumixora_intern_active_session');
-        sessionStorage.removeItem('lumixora_intern_active_session');
-      } catch (e) {}
-    }
-    if (typeof onLoginClick === 'function') {
-      onLoginClick(type);
-    }
+  const triggerStudentAuth = () => {
+    if (typeof onLoginClick === 'function') onLoginClick('student');
   };
 
-  if (showTeamPortal) {
-    return (
-      <div className="min-h-screen bg-[#0A0F1D] text-white p-4 sm:p-8">
-        <div className="max-w-7xl mx-auto space-y-6">
-          <div className="flex items-center justify-between">
+  const triggerTeamAuth = () => {
+    if (typeof onLoginClick === 'function') onLoginClick('team');
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FAF8F5] text-[#0B1B3B] font-['Plus_Jakarta_Sans','Inter',sans-serif] selection:bg-[#C89B3C]/20 selection:text-[#0B1B3B]">
+      {/* NAVIGATION */}
+      <header className="sticky top-0 z-40 bg-[#FAF8F5]/95 backdrop-blur-md border-b border-[#0B1B3B]/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => scrollToSection('hero')}
+            className="flex items-center gap-2.5 shrink-0 cursor-pointer"
+          >
+            <img
+              src="/lumixora_logo_3d.png"
+              alt="Lumixora Logo"
+              className="w-8 h-8 object-contain"
+            />
+            <span className="font-['Playfair_Display',Georgia,serif] text-xl font-bold tracking-tight text-[#0B1B3B]">
+              LUMIXORA
+            </span>
+          </button>
+
+          {/* Desktop Navigation */}
+          <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#0B1B3B]/80">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenDropdown(openDropdown === 'platform' ? null : 'platform')}
+                className="flex items-center gap-1 hover:text-[#0B1B3B] transition-colors cursor-pointer py-2"
+              >
+                Platform <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {openDropdown === 'platform' && (
+                <div className="absolute top-full left-0 mt-1 w-56 bg-white border border-[#0B1B3B]/10 rounded-xl shadow-lg py-2 z-50">
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('journey')}
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-[#FAF8F5] text-[#0B1B3B] cursor-pointer"
+                  >
+                    Five-Stage Journey
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('ecosystem')}
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-[#FAF8F5] text-[#0B1B3B] cursor-pointer"
+                  >
+                    Complete Ecosystem
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenDropdown(openDropdown === 'experiences' ? null : 'experiences')}
+                className="flex items-center gap-1 hover:text-[#0B1B3B] transition-colors cursor-pointer py-2"
+              >
+                Experiences <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {openDropdown === 'experiences' && (
+                <div className="absolute top-full left-0 mt-1 w-56 bg-white border border-[#0B1B3B]/10 rounded-xl shadow-lg py-2 z-50">
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('experiences')}
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-[#FAF8F5] text-[#0B1B3B] cursor-pointer"
+                  >
+                    Career Twin & CodeCinema
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('experiences')}
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-[#FAF8F5] text-[#0B1B3B] cursor-pointer"
+                  >
+                    AI Mentor & Placement Commander
+                  </button>
+                </div>
+              )}
+            </div>
+
             <button
-              onClick={() => setShowTeamPortal(false)}
-              className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center gap-2 border border-white/10 transition-all cursor-pointer"
+              type="button"
+              onClick={() => {
+                setSelectedAudience('students');
+                scrollToSection('trust');
+              }}
+              className="hover:text-[#0B1B3B] transition-colors cursor-pointer"
             >
-              &larr; Back to Landing Page
+              For Students
             </button>
-            <button 
-              onClick={() => { setShowTeamPortal(false); handleAuth('student'); }}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#7553E8] to-[#08BFD0] text-white font-black text-xs shadow-md cursor-pointer"
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedAudience('colleges');
+                scrollToSection('trust');
+              }}
+              className="hover:text-[#0B1B3B] transition-colors cursor-pointer"
+            >
+              For Colleges
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowTeamPortal(true)}
+              className="hover:text-[#0B1B3B] transition-colors cursor-pointer"
+            >
+              About Us
+            </button>
+          </nav>
+
+          {/* Desktop Actions */}
+          <div className="hidden lg:flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={triggerStudentAuth}
+              className="px-4 py-2 text-sm font-semibold text-[#0B1B3B] hover:text-[#2D5BFF] transition-colors cursor-pointer"
+            >
+              Login
+            </button>
+            <button
+              type="button"
+              onClick={triggerStudentAuth}
+              className="px-5 py-2.5 rounded-lg bg-[#0B1B3B] text-white text-sm font-semibold hover:bg-[#132B5C] transition-colors cursor-pointer"
             >
               Get Started
             </button>
           </div>
-          <OurTeamPortal user={null} setActiveTab={() => {}} />
-        </div>
-      </div>
-    );
-  }
-
-  const faqs = [
-    { q: "What is Lumixora?", a: "Lumixora is an intelligent career development ecosystem that bridges the gap between learning and getting hired. It combines the Career Twin, AI mentorship, verified project build studio, and placement intelligence into one connected platform." },
-    { q: "What is the Career Twin?", a: "Your Career Twin is an evolving AI representation of your professional competencies. It analyzes your real code runs, test scores, milestone completions, and mock interview communication to compute an evidence-backed readiness score." },
-    { q: "How do Colleges and TPOs benefit from Lumixora?", a: "Institutions gain real-time visibility into student skill progression across departments, automated proctored diagnostic exams, syllabus alignment, and actionable gap analytics before company hiring drives." },
-    { q: "How is Lumixora different from traditional EdTech video courses?", a: "Lumixora focuses on 'Learn → Build → Prove → Prepare → Connect'. Instead of issuing passive certificates of completion, it requires verified GitHub commits, code compiler proof, and clean proctor audits that employers trust." },
-    { q: "Can I apply to be a Campus Ambassador?", a: "Yes! Click the 'Campus Ambassador' button in the header or section below. You can represent Lumixora at your college, receive direct 1-on-1 mentorship from founder Shaik Sowban, and earn official leadership credentials." },
-    { q: "How do I request my college or university to be onboarded?", a: "If your institution is not yet in our university tenant list, simply email us at lumixora.team@gmail.com with your institution name and official domain. We onboard new engineering campuses within 24-48 hours!" }
-  ];
-
-  return (
-    <div className="min-h-screen bg-[#FAFBFF] text-[#101A35] font-sans selection:bg-[#7553E8]/20 selection:text-[#7553E8] relative overflow-x-hidden">
-      
-      {/* ─────────────────────────────────────────────────────────────────
-          HEADER & NAVIGATION (Sticky with Campus Ambassador Pill & Logins)
-      ───────────────────────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-50 bg-white/85 backdrop-blur-md border-b border-[#101A35]/10 transition-all">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
-          
-          {/* 3D Realistic Attractive Logo */}
-          <div className="flex items-center gap-3 cursor-pointer shrink-0" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-            <Realistic3DLogo size="md" />
-            <div>
-              <span className="text-xl font-black tracking-tight text-[#101A35] font-sora block">LUMIXORA</span>
-              <span className="text-[9px] font-bold tracking-widest text-[#7553E8] uppercase block -mt-1">Placement Intelligence</span>
-            </div>
-          </div>
-
-          {/* Desktop Nav Items */}
-          <nav className="hidden lg:flex items-center gap-7 text-xs xl:text-sm font-semibold text-[#101A35]/80">
-            <a href="#code-cinema" className="hover:text-[#7553E8] transition-colors flex items-center gap-1.5 text-[#101A35] font-bold">
-              <Film className="w-3.5 h-3.5 text-[#d4af37]" />
-              <span>CodeCinema™</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#d4af37]/15 text-[#b38728] border border-[#d4af37]/30">Movie</span>
-            </a>
-            <a href="#flow" className="hover:text-[#7553E8] transition-colors">Lumixora Flow</a>
-            <a href="#career-twin" className="hover:text-[#7553E8] transition-colors flex items-center gap-1.5">
-              <span>Career Twin</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#7553E8]/10 text-[#7553E8]">Signature</span>
-            </a>
-            <a href="#placement-intelligence" className="hover:text-[#7553E8] transition-colors">Placement Intelligence</a>
-            <a href="#ecosystems" className="hover:text-[#7553E8] transition-colors">Solutions</a>
-            
-            <button 
-              onClick={() => setShowTeamPortal(true)} 
-              className="hover:text-[#7553E8] transition-colors cursor-pointer bg-transparent border-none text-[#101A35]/80 font-semibold"
-            >
-              Team
-            </button>
-            <a href="#founder" className="hover:text-[#7553E8] transition-colors">About Us</a>
-          </nav>
-
-          {/* Header Action Buttons (Campus Ambassador + Logins + CTA) */}
-          <div className="hidden sm:flex items-center gap-2.5 shrink-0">
-            {/* Campus Ambassador Button */}
-            <button
-              onClick={() => setShowAmbassadorModal(true)}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-amber-500/15 border border-amber-500/40 text-amber-700 hover:text-black hover:border-amber-500 font-extrabold text-xs flex items-center gap-1.5 transition-all shadow-xs hover:scale-[1.02] cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span>Campus Ambassador</span>
-              <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-black text-[9px] font-black uppercase tracking-wider">
-                Apply
-              </span>
-            </button>
-
-            {/* Official Cohort 01 Intern Quick Login */}
-            <button
-              onClick={() => handleAuth('intern')}
-              className="px-3 py-1.5 rounded-xl text-xs font-black text-cyan-800 hover:text-black bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 transition-all shadow-xs cursor-pointer flex items-center gap-1.5 hover:scale-[1.02]"
-              title="Official Intern Sign In (48 Active Cohort)"
-            >
-              <Briefcase className="w-3.5 h-3.5 text-cyan-600" />
-              <span>Intern Login</span>
-              <span className="px-1.5 py-0.5 rounded-md bg-cyan-600 text-white text-[9px] font-black uppercase tracking-wider">
-                48
-              </span>
-            </button>
-
-            {/* Official Core Team Quick Login */}
-            <button
-              onClick={() => handleAuth('teammate')}
-              className="px-3 py-1.5 rounded-xl text-xs font-black text-purple-900 hover:text-black bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/35 transition-all shadow-xs cursor-pointer flex items-center gap-1.5 hover:scale-[1.02]"
-              title="Official Lumixora Core Team Member Sign In"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-              <span>Team Login</span>
-            </button>
-
-            <button
-              onClick={() => handleAuth('student')}
-              className="px-3 py-2 text-xs font-bold text-[#101A35] hover:text-[#7553E8] transition-colors cursor-pointer"
-            >
-              Log In
-            </button>
-
-            <button
-              onClick={() => handleAuth('student')}
-              className="px-4 py-2 rounded-xl bg-[#101A35] hover:bg-[#1E2E5D] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm hover:shadow-md transition-all cursor-pointer group"
-            >
-              <span>Get Started</span>
-              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform text-[#08BFD0]" />
-            </button>
-          </div>
 
           {/* Mobile Menu Button */}
-          <div className="flex items-center gap-2 lg:hidden">
-            <button
-              onClick={() => setShowAmbassadorModal(true)}
-              className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-700 font-black text-[11px] flex items-center gap-1 cursor-pointer"
-            >
-              <Sparkles className="w-3 h-3 text-amber-500" />
-              <span>Ambassador</span>
-            </button>
-            <button 
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)} 
-              className="p-2 text-[#101A35]"
-              aria-label="Toggle navigation"
-            >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <ChevronDown className="w-6 h-6" />}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Toggle navigation menu"
+            className="lg:hidden p-2 rounded-lg border border-[#0B1B3B]/15 text-[#0B1B3B] cursor-pointer"
+          >
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
         </div>
 
-        {/* Mobile Dropdown */}
+        {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-white border-b border-[#101A35]/10 px-6 py-6 space-y-4 shadow-xl">
-            <a href="#code-cinema" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 text-sm font-bold text-[#b38728]">
-              <Film className="w-4 h-4 text-[#d4af37]" />
-              <span>CodeCinema™ (Start Your Movie 🍿)</span>
-            </a>
-            <a href="#flow" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-semibold text-[#101A35]">Lumixora Flow</a>
-            <a href="#career-twin" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-semibold text-[#7553E8]">Career Twin (Signature)</a>
-            <a href="#placement-intelligence" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-semibold text-[#101A35]">Placement Intelligence</a>
-            <a href="#campus-ambassador" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-semibold text-amber-700">Campus Ambassador Program 🌟</a>
-            <a href="#ecosystems" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-semibold text-[#101A35]">Solutions (Students, Colleges, Employers)</a>
-            <a href="#ecosystem-modules" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-semibold text-[#101A35]">Product Ecosystem</a>
-            <button 
-              onClick={() => { setMobileMenuOpen(false); setShowTeamPortal(true); }}
-              className="block text-left text-sm font-semibold text-[#101A35]"
-            >
-              Engineering & Product Team
+          <div className="lg:hidden bg-white border-t border-[#0B1B3B]/10 px-4 py-4 space-y-3">
+            <button type="button" onClick={() => scrollToSection('journey')} className="block w-full text-left py-2 text-sm font-medium text-[#0B1B3B]">
+              Platform & Journey
             </button>
-            <a href="#founder" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-semibold text-[#101A35]">Founder & Mission</a>
-            
-            <div className="pt-4 border-t border-gray-100 flex flex-col gap-2.5">
-              <button 
-                onClick={() => { setMobileMenuOpen(false); handleAuth('student'); }}
-                className="w-full py-3 rounded-xl bg-[#101A35] text-white font-bold text-xs"
-              >
-                Student Sign In
+            <button type="button" onClick={() => scrollToSection('experiences')} className="block w-full text-left py-2 text-sm font-medium text-[#0B1B3B]">
+              Signature Experiences
+            </button>
+            <button type="button" onClick={() => { setSelectedAudience('students'); scrollToSection('trust'); }} className="block w-full text-left py-2 text-sm font-medium text-[#0B1B3B]">
+              For Students
+            </button>
+            <button type="button" onClick={() => { setSelectedAudience('colleges'); scrollToSection('trust'); }} className="block w-full text-left py-2 text-sm font-medium text-[#0B1B3B]">
+              For Colleges
+            </button>
+            <button type="button" onClick={() => { setMobileMenuOpen(false); setShowTeamPortal(true); }} className="block w-full text-left py-2 text-sm font-medium text-[#0B1B3B]">
+              About Us
+            </button>
+            <div className="pt-2 border-t border-[#0B1B3B]/10 flex gap-3">
+              <button type="button" onClick={triggerStudentAuth} className="flex-1 py-2.5 rounded-lg border border-[#0B1B3B]/20 text-sm font-semibold text-[#0B1B3B]">
+                Login
               </button>
-              <button 
-                onClick={() => { setMobileMenuOpen(false); handleAuth('intern'); }}
-                className="w-full py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold text-xs"
-              >
-                Intern Portal Sign In
-              </button>
-              <button 
-                onClick={() => { setMobileMenuOpen(false); handleAuth('teammate'); }}
-                className="w-full py-2.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-700 font-bold text-xs flex items-center justify-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                <span>Team Workspace Sign In</span>
-              </button>
-              <button 
-                onClick={() => { setMobileMenuOpen(false); handleAuth('faculty'); }}
-                className="w-full py-2.5 rounded-xl bg-[#FAFBFF] border border-gray-200 text-[#101A35] font-bold text-xs"
-              >
-                Colleges & Faculty Portal
+              <button type="button" onClick={triggerStudentAuth} className="flex-1 py-2.5 rounded-lg bg-[#0B1B3B] text-white text-sm font-semibold">
+                Get Started
               </button>
             </div>
           </div>
         )}
       </header>
 
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 01: HERO — FIRST IMPRESSION (Light-mode canvas + Tech visualization)
-      ───────────────────────────────────────────────────────────────── */}
-      <section className="relative pt-12 pb-20 md:pt-20 md:pb-32 overflow-hidden">
-        {/* Subtle decorative grid and ambient glowing orbs */}
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,#101A3508_1px,transparent_1px),linear-gradient(to_bottom,#101A3508_1px,transparent_1px)] bg-[size:32px_32px] pointer-events-none" />
-        <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[720px] h-[360px] bg-gradient-to-r from-[#7553E8]/15 via-[#08BFD0]/10 to-[#00B987]/15 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto space-y-6">
-            
-            {/* Pill Header */}
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white border border-[#7553E8]/20 shadow-sm text-xs font-black uppercase tracking-wider text-[#7553E8]">
-              <Sparkles className="w-3.5 h-3.5 text-[#7553E8]" />
-              <span>YOUR FUTURE STARTS HERE</span>
-            </div>
-
-            {/* Main Headline */}
-            <h1 className="text-4xl sm:text-6xl font-black text-[#101A35] tracking-tight leading-[1.12]">
-              Don't Just Learn Skills. <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#7553E8] via-[#08BFD0] to-[#00B987]">
-                Become the Talent Companies Are Looking For.
-              </span>
-            </h1>
-
-            {/* Sub-headline */}
-            <p className="text-base sm:text-lg text-[#101A35]/70 max-w-2xl mx-auto leading-relaxed font-normal">
-              Lumixora is an intelligent career development ecosystem that helps students build real-world skills, prove their capabilities, prepare for placements and connect with opportunities.
-            </p>
-
-            {/* 3 Core Pillars */}
-            <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-bold text-[#101A35]/80 pt-2">
-              <span className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-[#101A35]/10 shadow-xs">
-                <Brain className="w-3.5 h-3.5 text-[#7553E8]" /> AI-Powered
-              </span>
-              <span className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-[#101A35]/10 shadow-xs">
-                <Target className="w-3.5 h-3.5 text-[#08BFD0]" /> Placement-Focused
-              </span>
-              <span className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-[#101A35]/10 shadow-xs">
-                <Flame className="w-3.5 h-3.5 text-[#00B987]" /> Gamified Learning
-              </span>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4">
-              <button
-                onClick={() => handleAuth('student')}
-                className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-[#101A35] hover:bg-[#1E2E5D] text-white font-black text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-[#101A35]/15 hover:scale-[1.02] transition-all cursor-pointer group"
-              >
-                <span>Get Started</span>
-                <ArrowRight className="w-4 h-4 text-[#08BFD0] group-hover:translate-x-1 transition-transform" />
-              </button>
-              <a
-                href="#ecosystem-modules"
-                className="w-full sm:w-auto px-7 py-4 rounded-2xl bg-white hover:bg-gray-50 border border-[#101A35]/15 text-[#101A35] font-extrabold text-sm flex items-center justify-center gap-2 shadow-xs transition-colors"
-              >
-                <span>Explore the Ecosystem</span>
-                <ChevronRight className="w-4 h-4 text-gray-400" />
-              </a>
-            </div>
-
-            {/* Trust statement below CTA */}
-            <div className="pt-2 flex items-center justify-center gap-6 text-xs text-gray-500 font-semibold">
-              <span className="flex items-center gap-1"><Check className="w-3.5 h-3.5 text-[#00B987]" /> Built for students</span>
-              <span className="flex items-center gap-1"><Check className="w-3.5 h-3.5 text-[#08BFD0]" /> Empowering institutions</span>
-              <span className="flex items-center gap-1"><Check className="w-3.5 h-3.5 text-[#7553E8]" /> Connecting employers</span>
-            </div>
-
-            {/* Direct Cohort 01 Active Intern Sign In Banner */}
-            <div className="pt-2 flex justify-center">
-              <div
-                onClick={() => handleAuth('intern')}
-                className="inline-flex items-center gap-3 px-5 py-2.5 rounded-full bg-white/80 backdrop-blur-md border border-cyan-500/30 hover:border-cyan-500 shadow-md hover:shadow-cyan-500/15 text-xs text-[#101A35] font-medium transition-all cursor-pointer group transform hover:-translate-y-0.5"
-              >
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-cyan-500 animate-ping inline-block" />
-                  <span className="font-black text-[#101A35] tracking-tight">Cohort 01 Interns</span>
+      <main>
+        {/* SECTION 01 — HERO */}
+        <section id="hero" className="py-16 lg:py-24 border-b border-[#0B1B3B]/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+              <div className="lg:col-span-7 space-y-7">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#C89B3C]/40 text-xs font-semibold tracking-wide uppercase text-[#0B1B3B]">
+                  <span className="w-2 h-2 rounded-full bg-[#C89B3C]" />
+                  Autonomous Student Ecosystem
                 </div>
-                <span className="text-gray-500 hidden sm:inline text-[11px] font-mono">
-                  Software Testing (17) • Research (13) • Marketing (13) • Content Creation (5)
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-purple-600/10 border border-purple-500/30 font-black text-[#7553E8] text-[11px] group-hover:bg-[#7553E8] group-hover:text-white transition-all flex items-center gap-1">
-                  <span>Sign In to Track</span>
-                  <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-                </span>
-              </div>
-            </div>
-          </div>
 
-          {/* ── HERO VISUAL CONCEPT: 3D Holographic Glass Cockpit ── */}
-          <div className="mt-14 max-w-5xl mx-auto relative">
-            <HolographicGlassCockpit onActionClick={handleAuth} />
-          </div>
+                <h1 className="font-['Playfair_Display',Georgia,serif] text-4xl sm:text-5xl lg:text-[3.5rem] font-bold leading-[1.1] tracking-tight text-[#0B1B3B]">
+                  Don&apos;t Just Learn Skills.
+                  <br />
+                  <span className="text-[#2D5BFF]">Become the Talent</span> Companies Are Looking For.
+                </h1>
 
-          {/* ── INTERACTIVE STUDENT EVOLUTION SLIDER (YEAR 1 TO YEAR 4) ── */}
-          <div className="mt-14 max-w-5xl mx-auto">
-            <StudentEvolutionSlider onGetStarted={handleAuth} />
-          </div>
-
-          {/* ── 1-CLICK TIER-1 PLACEMENT ACCELERATOR STRIP (₹10L–16L) ── */}
-          <div className="mt-12 max-w-5xl mx-auto p-6 rounded-3xl bg-[#0B1120] border border-cyan-500/30 shadow-xl text-white">
-            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-white/10 pb-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping" />
-                  <span className="text-[11px] font-mono font-black uppercase tracking-wider text-cyan-400">
-                    4th-Year Tier-1 Campus Accelerator
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-[9px] font-mono bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                    ₹10L – ₹16L TARGET
-                  </span>
-                </div>
-                <h3 className="text-lg font-black text-white">
-                  Realistic Drive Readiness Diagnostic & Test-Drive Modules
-                </h3>
-              </div>
-
-              <button
-                onClick={() => setShowDiagnosticModal(true)}
-                className="w-full md:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-500 hover:scale-105 transition-transform text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 cursor-pointer shrink-0"
-              >
-                <Sparkles className="w-4 h-4 fill-black" />
-                <span>Take 3-Min Placement Diagnostic</span>
-              </button>
-            </div>
-
-            {/* Quick-Launch Pills Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4">
-              <a
-                href="#previous-papers"
-                className="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 transition-all flex items-center justify-between group"
-              >
-                <div className="space-y-0.5">
-                  <div className="text-[10px] font-mono text-cyan-400 uppercase font-bold">Drive Papers & Simulation</div>
-                  <div className="text-xs font-bold text-white group-hover:text-cyan-300">Cisco, Darwinbox, Accolite</div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:translate-x-1 group-hover:text-cyan-300 transition-all" />
-              </a>
-
-              <a
-                href="#coding-practice"
-                className="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 transition-all flex items-center justify-between group"
-              >
-                <div className="space-y-0.5">
-                  <div className="text-[10px] font-mono text-purple-400 uppercase font-bold">Algorithmic Crucible</div>
-                  <div className="text-xs font-bold text-white group-hover:text-purple-300">Course Schedule, LCA, LIS</div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:translate-x-1 group-hover:text-purple-300 transition-all" />
-              </a>
-
-              <a
-                href="#previous-papers"
-                className="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 transition-all flex items-center justify-between group"
-              >
-                <div className="space-y-0.5">
-                  <div className="text-[10px] font-mono text-emerald-400 uppercase font-bold">Core CS Flashcards</div>
-                  <div className="text-xs font-bold text-white group-hover:text-emerald-300">OS, DBMS, System Viva</div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:translate-x-1 group-hover:text-emerald-300 transition-all" />
-              </a>
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          🎬 CODECINEMA™: THE LIVING CODE THEATER & IMMERSIVE FILM PREMIERE 🍿
-      ───────────────────────────────────────────────────────────────── */}
-      <LandingCodeCinema onGetStarted={handleAuth} />
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 02: THE PROBLEM — THE GAP BETWEEN LEARNING AND GETTING HIRED
-      ───────────────────────────────────────────────────────────────── */}
-      <section className="py-20 md:py-28 bg-[#F4F6FB] border-y border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="text-xs font-extrabold uppercase tracking-widest text-[#7553E8]">Industry Disconnect</span>
-            <h2 className="text-3xl sm:text-4xl font-black text-[#101A35]">
-              The Gap Between Learning and Getting Hired.
-            </h2>
-            <p className="text-sm sm:text-base text-[#101A35]/70">
-              Students learn, complete courses and build projects. But the transition from academic learning to industry readiness is still disconnected.
-            </p>
-          </div>
-
-          {/* 4 Problems Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            
-            <div className="p-6 rounded-3xl bg-white border border-gray-200/80 shadow-xs hover:border-[#7553E8]/40 hover:shadow-md transition-all space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#7553E8]/10 text-[#7553E8] flex items-center justify-center font-black">
-                01
-              </div>
-              <h3 className="text-lg font-black text-[#101A35]">Learning without direction</h3>
-              <p className="text-xs text-gray-500 font-bold uppercase tracking-wider">What students experience:</p>
-              <p className="text-sm text-gray-700 leading-relaxed">
-                Students drown in random tutorial videos and quizzes, but don't know what to learn next to become competitive.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-white border border-gray-200/80 shadow-xs hover:border-[#08BFD0]/40 hover:shadow-md transition-all space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#08BFD0]/10 text-[#08BFD0] flex items-center justify-center font-black">
-                02
-              </div>
-              <h3 className="text-lg font-black text-[#101A35]">Skills without proof</h3>
-              <p className="text-xs text-gray-500 font-bold uppercase tracking-wider">What students experience:</p>
-              <p className="text-sm text-gray-700 leading-relaxed">
-                Having completion certificates is no longer enough. Students cannot demonstrate actual capabilities or verified proof of code.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-white border border-gray-200/80 shadow-xs hover:border-amber-400/40 hover:shadow-md transition-all space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-amber-400/10 text-amber-500 flex items-center justify-center font-black">
-                03
-              </div>
-              <h3 className="text-lg font-black text-[#101A35]">Preparation without strategy</h3>
-              <p className="text-xs text-gray-500 font-bold uppercase tracking-wider">What students experience:</p>
-              <p className="text-sm text-gray-700 leading-relaxed">
-                Blindly taking aptitude tests without knowing their core technical weaknesses or role-specific aptitude expectations.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-white border border-gray-200/80 shadow-xs hover:border-[#00B987]/40 hover:shadow-md transition-all space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#00B987]/10 text-[#00B987] flex items-center justify-center font-black">
-                04
-              </div>
-              <h3 className="text-lg font-black text-[#101A35]">Talent without visibility</h3>
-              <p className="text-xs text-gray-500 font-bold uppercase tracking-wider">What students experience:</p>
-              <p className="text-sm text-gray-700 leading-relaxed">
-                Hardworking scholars across Tier-2/3 institutions struggle to reach employers because traditional resumes get filtered out.
-              </p>
-            </div>
-
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-[#7553E8]/20 max-w-2xl mx-auto text-center shadow-xs">
-            <span className="text-sm sm:text-base font-black text-[#101A35]">
-              ✨ Lumixora connects every stage of the journey.
-            </span>
-          </div>
-
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 03: INTRODUCE LUMIXORA FLOW (One Journey. Five Powerful Stages)
-      ───────────────────────────────────────────────────────────────── */}
-      <section id="flow" className="py-20 md:py-28 bg-white relative">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-          
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="text-xs font-black uppercase tracking-widest text-[#08BFD0]">System Architecture</span>
-            <h2 className="text-3xl sm:text-5xl font-black text-[#101A35]">
-              One Journey. Five Powerful Stages.
-            </h2>
-            <p className="text-sm sm:text-base text-gray-600">
-              The continuous pipeline connecting student preparation to confirmed placement outcomes.
-            </p>
-          </div>
-
-          {/* 5 Connected Step Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4 relative">
-            
-            {/* Step 1: Learn */}
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 hover:border-[#7553E8] hover:shadow-lg transition-all space-y-3 flex flex-col justify-between group">
-              <div>
-                <span className="text-xs font-mono font-bold text-[#7553E8]">01. STAGE</span>
-                <h3 className="text-2xl font-black text-[#101A35] mt-1 group-hover:text-[#7553E8] transition-colors">LEARN</h3>
-                <p className="text-xs text-gray-600 leading-relaxed mt-2">
-                  Personalized learning, AI mentorship, academic curriculum resources, and structured foundational tracks.
+                <p className="text-lg sm:text-xl text-[#475569] max-w-2xl leading-relaxed">
+                  Lumixora brings learning, skill development, real-world projects and placement preparation into one intelligent student ecosystem.
                 </p>
-              </div>
-              <div className="pt-4 border-t border-gray-100 flex items-center gap-1.5 text-[11px] font-bold text-[#7553E8]">
-                <span>Learnverse Engine</span>
-                <ArrowRight className="w-3 h-3" />
-              </div>
-            </div>
 
-            {/* Step 2: Build */}
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 hover:border-[#08BFD0] hover:shadow-lg transition-all space-y-3 flex flex-col justify-between group">
-              <div>
-                <span className="text-xs font-mono font-bold text-[#08BFD0]">02. STAGE</span>
-                <h3 className="text-2xl font-black text-[#101A35] mt-1 group-hover:text-[#08BFD0] transition-colors">BUILD</h3>
-                <p className="text-xs text-gray-600 leading-relaxed mt-2">
-                  Full-stack projects, Monaco coding practice, milestone tasks, and collaborative multi-campus workspaces.
-                </p>
-              </div>
-              <div className="pt-4 border-t border-gray-100 flex items-center gap-1.5 text-[11px] font-bold text-[#08BFD0]">
-                <span>Build Studio</span>
-                <ArrowRight className="w-3 h-3" />
-              </div>
-            </div>
-
-            {/* Step 3: Prove */}
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 hover:border-[#00B987] hover:shadow-lg transition-all space-y-3 flex flex-col justify-between group">
-              <div>
-                <span className="text-xs font-mono font-bold text-[#00B987]">03. STAGE</span>
-                <h3 className="text-2xl font-black text-[#101A35] mt-1 group-hover:text-[#00B987] transition-colors">PROVE</h3>
-                <p className="text-xs text-gray-600 leading-relaxed mt-2">
-                  Grand diagnostic tests, verifiable GitHub repository reviews, tamper-proof certificates, and clean proctor audits.
-                </p>
-              </div>
-              <div className="pt-4 border-t border-gray-100 flex items-center gap-1.5 text-[11px] font-bold text-[#00B987]">
-                <span>Proof of Skill</span>
-                <ArrowRight className="w-3 h-3" />
-              </div>
-            </div>
-
-            {/* Step 4: Prepare */}
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 hover:border-amber-500 hover:shadow-lg transition-all space-y-3 flex flex-col justify-between group">
-              <div>
-                <span className="text-xs font-mono font-bold text-amber-500">04. STAGE</span>
-                <h3 className="text-2xl font-black text-[#101A35] mt-1 group-hover:text-amber-500 transition-colors">PREPARE</h3>
-                <p className="text-xs text-gray-600 leading-relaxed mt-2">
-                  Aptitude drills, company-specific mock tests, AI speech fluency, and realistic technical interview simulations.
-                </p>
-              </div>
-              <div className="pt-4 border-t border-gray-100 flex items-center gap-1.5 text-[11px] font-bold text-amber-500">
-                <span>Placement Radar</span>
-                <ArrowRight className="w-3 h-3" />
-              </div>
-            </div>
-
-            {/* Step 5: Connect */}
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 hover:border-[#7553E8] hover:shadow-lg transition-all space-y-3 flex flex-col justify-between group">
-              <div>
-                <span className="text-xs font-mono font-bold text-[#7553E8]">05. STAGE</span>
-                <h3 className="text-2xl font-black text-[#101A35] mt-1 group-hover:text-[#7553E8] transition-colors">CONNECT</h3>
-                <p className="text-xs text-gray-600 leading-relaxed mt-2">
-                  Connect demonstrated candidate talent with institutional TPO drives, national hackathons, and corporate recruiters.
-                </p>
-              </div>
-              <div className="pt-4 border-t border-gray-100 flex items-center gap-1.5 text-[11px] font-bold text-[#7553E8]">
-                <span>Connectverse</span>
-                <ArrowRight className="w-3 h-3" />
-              </div>
-            </div>
-
-          </div>
-
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 04: CAREER TWIN — SIGNATURE PRODUCT INNOVATION
-      ───────────────────────────────────────────────────────────────── */}
-      <section id="career-twin" className="py-20 md:py-32 bg-[#101A35] text-white relative overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16 relative z-10">
-          
-          <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-6 border-b border-white/10 pb-10">
-            <div className="space-y-3 max-w-2xl">
-              <span className="text-xs font-black uppercase tracking-widest text-[#08BFD0]">Signature Product Experience</span>
-              <h2 className="text-3xl sm:text-5xl font-black text-white">
-                Meet Your Career Twin.
-              </h2>
-              <p className="text-base text-gray-300">
-                An evolving AI-powered representation of your professional capabilities. It continuously computes your readiness from genuine assessments, coding submissions, and project evidence.
-              </p>
-            </div>
-            
-            <div className="flex items-center gap-2">
-              {['Software Developer', 'Full Stack Engineer', 'AI / ML Engineer'].map((role) => (
-                <button
-                  key={role}
-                  onClick={() => setCareerPath(role)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    careerPath === role ? 'bg-[#7553E8] text-white shadow-md' : 'bg-white/5 text-gray-400 hover:text-white'
-                  }`}
-                >
-                  {role}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            
-            {/* Left Column: Capabilities List */}
-            <div className="lg:col-span-5 space-y-4">
-              {[
-                { title: "Dynamic Skill Profile", desc: "Live multi-dimensional competency vector that updates whenever you code or test." },
-                { title: "Career Readiness Analytics", desc: "Real-time computed readiness score (0-100%) against verified corporate benchmarks." },
-                { title: "Skill Gap Identification", desc: "Instantly flags algorithmic, architectural, or communication deficiencies." },
-                { title: "Personalized Action Guidance", desc: "Pinpoints exactly which projects or test modules will boost your hiring tier." },
-                { title: "Job-Role Compatibility", desc: "Direct matching to FAANG, high-growth unicorn, and enterprise hiring rubrics." },
-                { title: "Evidence-Backed Portfolio", desc: "Replaces unverified resume buzzwords with verified GitHub and test proof." }
-              ].map((item, idx) => (
-                <div key={idx} className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-[#08BFD0]/40 transition-colors">
-                  <h4 className="text-sm font-black text-white flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#08BFD0]" />
-                    <span>{item.title}</span>
-                  </h4>
-                  <p className="text-xs text-gray-400 mt-1 pl-3.5">{item.desc}</p>
+                <div className="flex flex-wrap items-center gap-4 pt-2">
+                  <button
+                    type="button"
+                    onClick={triggerStudentAuth}
+                    className="inline-flex items-center gap-2 px-7 py-3.5 rounded-lg bg-[#0B1B3B] text-white text-sm font-semibold hover:bg-[#132B5C] transition-colors cursor-pointer"
+                  >
+                    Start Your Journey
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('journey')}
+                    className="inline-flex items-center gap-2 px-7 py-3.5 rounded-lg bg-white border border-[#0B1B3B]/20 text-[#0B1B3B] text-sm font-semibold hover:border-[#0B1B3B]/50 transition-colors cursor-pointer"
+                  >
+                    Explore Platform
+                  </button>
                 </div>
-              ))}
-            </div>
 
-            {/* Right Column: Interactive Career Twin UI Simulation */}
-            <div className="lg:col-span-7">
-              <div className="rounded-3xl bg-black/60 border border-white/15 p-6 sm:p-8 space-y-6 shadow-2xl relative">
-                
-                {/* Header Row */}
-                <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#7553E8] to-[#08BFD0] flex items-center justify-center font-black text-white text-base">
-                      CT
+                {/* Compact, credible platform statistics */}
+                <div className="pt-6 border-t border-[#0B1B3B]/10 grid grid-cols-3 gap-6 max-w-xl">
+                  <div>
+                    <div className="font-['Playfair_Display',Georgia,serif] text-2xl sm:text-3xl font-bold text-[#0B1B3B]">
+                      {liveStats.usersCount}+
                     </div>
-                    <div>
-                      <h4 className="text-base font-black text-white">Career Twin Preview</h4>
-                      <span className="text-[11px] text-gray-400 font-mono">Target: {careerPath}</span>
-                    </div>
+                    <div className="text-xs text-[#64748B] font-medium mt-0.5">Active Students</div>
                   </div>
-                  <div className="text-right">
-                    <span className="text-3xl font-black text-[#00B987] font-mono">78%</span>
-                    <span className="block text-[10px] text-gray-400 font-bold uppercase">Readiness</span>
+                  <div>
+                    <div className="font-['Playfair_Display',Georgia,serif] text-2xl sm:text-3xl font-bold text-[#0B1B3B]">
+                      {liveStats.notesCount}+
+                    </div>
+                    <div className="text-xs text-[#64748B] font-medium mt-0.5">Curated Notes & Labs</div>
+                  </div>
+                  <div>
+                    <div className="font-['Playfair_Display',Georgia,serif] text-2xl sm:text-3xl font-bold text-[#0B1B3B]">
+                      {liveStats.collegesCount}+
+                    </div>
+                    <div className="text-xs text-[#64748B] font-medium mt-0.5">Partner Campuses</div>
                   </div>
                 </div>
+              </div>
 
-                {/* Interactive Competency Bars */}
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between text-xs text-gray-400">
-                    <span className="font-bold uppercase tracking-wider">Assessed Competencies</span>
-                    <span className="font-mono text-[11px]">Click to analyze</span>
+              {/* Campus-Verified Readiness Card */}
+              <div className="lg:col-span-5">
+                <div className="rounded-2xl border border-[#0B1B3B]/10 bg-white shadow-xl p-6 sm:p-8 space-y-6">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#C89B3C]">
+                      Campus-Verified Readiness
+                    </p>
+                    <h2 className="font-['Playfair_Display',Georgia,serif] text-2xl font-bold text-[#0B1B3B] mt-1">
+                      From Classroom to Career
+                    </h2>
+                    <p className="text-sm text-[#475569] mt-2 leading-relaxed">
+                      {liveStats.campusesLabel}
+                    </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-3 pt-2 border-t border-[#0B1B3B]/10">
                     {[
-                      { name: 'Problem Solving', pct: 85, color: '#08BFD0' },
-                      { name: 'Programming', pct: 76, color: '#7553E8' },
-                      { name: 'Communication', pct: 62, color: '#F59E0B' },
-                      { name: 'Projects', pct: 72, color: '#00B987' }
-                    ].map(comp => (
-                      <div
-                        key={comp.name}
-                        onClick={() => setActiveCompetency(comp.name)}
-                        className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                          activeCompetency === comp.name 
-                            ? 'bg-white/10 border-white/30 scale-[1.02]' 
-                            : 'bg-white/[0.02] border-white/5 hover:bg-white/5'
-                        }`}
-                      >
-                        <div className="flex justify-between text-xs font-bold mb-1.5">
-                          <span className="text-gray-200">{comp.name}</span>
-                          <span style={{ color: comp.color }} className="font-mono">{comp.pct}%</span>
-                        </div>
-                        <div className="w-full bg-white/10 h-2 rounded-full overflow-hidden">
-                          <div style={{ width: `${comp.pct}%`, backgroundColor: comp.color }} className="h-full rounded-full" />
-                        </div>
+                      { stage: '01 · Learn', detail: 'Structured notes, AI Solver & Boloclass' },
+                      { stage: '02 · Build', detail: 'Real-world projects & CodeCinema' },
+                      { stage: '03 · Prepare', detail: 'Placement Commander & AI Mock Interviews' }
+                    ].map((row) => (
+                      <div key={row.stage} className="p-3 rounded-xl bg-[#FAF8F5] border border-[#0B1B3B]/10">
+                        <div className="text-xs font-bold text-[#0B1B3B]">{row.stage}</div>
+                        <div className="text-xs text-[#64748B] mt-0.5">{row.detail}</div>
                       </div>
                     ))}
                   </div>
-                </div>
 
-                {/* Dynamic Recommendation Card based on selected competency */}
-                <div className="p-4 rounded-2xl bg-[#7553E8]/15 border border-[#7553E8]/30 space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-black text-[#08BFD0] uppercase tracking-wider">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>AI Career Action ({activeCompetency})</span>
-                  </div>
-                  <p className="text-xs text-gray-200 leading-relaxed">
-                    {activeCompetency === 'Communication' && "Weakness detected in verbal pitch brevity. Practice 1 SpeakVerse daily session and complete your AI Mock Interview."}
-                    {activeCompetency === 'Problem Solving' && "Strong logic foundation. Advance from Medium LeetCode tasks into Tree & Graph dynamic programming algorithms."}
-                    {activeCompetency === 'Programming' && "Clean syntax structure. Integrate Docker and automated CI/CD pipeline milestones into your Build Studio repository."}
-                    {activeCompetency === 'Projects' && "Good progress. Submit your deployed live URL and verified GitHub commit trail for the 'Verified Ship' badge."}
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowDiagnosticModal(true)}
+                    className="w-full py-3 rounded-lg bg-[#0B1B3B] text-white text-xs font-semibold hover:bg-[#132B5C] transition-colors cursor-pointer"
+                  >
+                    Check Your Placement Readiness →
+                  </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        </section>
 
+        {/* SECTION 02 — THE LUMIXORA JOURNEY */}
+        <section id="journey" className="py-20 bg-white border-b border-[#0B1B3B]/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="max-w-3xl mb-12">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#C89B3C] mb-3">
+                The Lumixora Journey
+              </p>
+              <h2 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-bold text-[#0B1B3B]">
+                One Journey. Five Powerful Stages.
+              </h2>
+            </div>
+
+            {/* Connected 5-stage horizontal pathway */}
+            <div className="relative">
+              <div className="hidden lg:block absolute top-8 left-10 right-10 h-px bg-[#0B1B3B]/15" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 relative">
+                {JOURNEY_STAGES.map((stage) => {
+                  const Icon = stage.icon;
+                  const isActive = stage.id === activeStageId;
+                  return (
+                    <button
+                      key={stage.id}
+                      type="button"
+                      onClick={() => setActiveStageId(stage.id)}
+                      className={`text-left p-5 rounded-xl border transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-[#0B1B3B] text-white border-[#0B1B3B] shadow-md'
+                          : 'bg-[#FAF8F5] text-[#0B1B3B] border-[#0B1B3B]/10 hover:border-[#C89B3C]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-4">
+                        <span
+                          className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+                            isActive ? 'bg-[#C89B3C] text-[#0B1B3B]' : 'bg-white text-[#0B1B3B] border border-[#0B1B3B]/10'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </span>
+                        <span className={`text-xs font-bold ${isActive ? 'text-[#C89B3C]' : 'text-[#64748B]'}`}>
+                          {stage.number}
+                        </span>
+                      </div>
+                      <div className="text-sm font-bold tracking-wide">{stage.title}</div>
+                      <div className={`text-xs mt-1 ${isActive ? 'text-white/80' : 'text-[#475569]'}`}>
+                        {stage.subtitle}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
+            {/* Active Stage Detail Panel */}
+            <div className="mt-8 p-6 sm:p-8 rounded-2xl bg-[#FAF8F5] border border-[#0B1B3B]/10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-7 space-y-3">
+                <div className="text-xs font-bold uppercase tracking-widest text-[#C89B3C]">
+                  Stage {activeStage.number} — {activeStage.title}
+                </div>
+                <h3 className="font-['Playfair_Display',Georgia,serif] text-2xl font-bold text-[#0B1B3B]">
+                  {activeStage.subtitle}
+                </h3>
+                <p className="text-[#475569] leading-relaxed">{activeStage.description}</p>
+              </div>
+              <div className="lg:col-span-5 space-y-3">
+                <ul className="space-y-2">
+                  {activeStage.highlights.map((item) => (
+                    <li key={item} className="flex items-center gap-2.5 text-sm font-medium text-[#0B1B3B]">
+                      <CheckCircle2 className="w-4 h-4 text-[#C89B3C] shrink-0" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={triggerStudentAuth}
+                  className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#2D5BFF] hover:underline cursor-pointer"
+                >
+                  {activeStage.ctaLabel} <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
           </div>
+        </section>
 
-        </div>
-      </section>
+        {/* SECTION 03 — SIGNATURE EXPERIENCES */}
+        <section id="experiences" className="py-20 border-b border-[#0B1B3B]/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="max-w-3xl mb-12">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#C89B3C] mb-3">
+                Signature Experiences
+              </p>
+              <h2 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-bold text-[#0B1B3B]">
+                Meet the Intelligence Behind Lumixora.
+              </h2>
+            </div>
 
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 05: AI-POWERED MENTORSHIP (Interactive demo)
-      ───────────────────────────────────────────────────────────────── */}
-      <section className="py-20 md:py-28 bg-[#FAFBFF] border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="text-xs font-extrabold uppercase tracking-widest text-[#7553E8]">Always-On Intelligence</span>
-            <h2 className="text-3xl sm:text-5xl font-black text-[#101A35]">
-              An Intelligent Mentor. Available Throughout Your Journey.
-            </h2>
-            <p className="text-sm sm:text-base text-gray-600">
-              Not just another chatbot. An AI mentor that helps students understand, practice, improve, and progress.
-            </p>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              {/* 1. Career Twin */}
+              <article className="bg-white rounded-2xl border border-[#0B1B3B]/10 overflow-hidden flex flex-col">
+                <div className="p-6 sm:p-8 space-y-4 flex-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#2D5BFF]">01 / Career Twin</span>
+                    <Compass className="w-5 h-5 text-[#C89B3C]" />
+                  </div>
+                  <h3 className="font-['Playfair_Display',Georgia,serif] text-2xl font-bold text-[#0B1B3B]">
+                    Career Twin
+                  </h3>
+                  <p className="text-sm text-[#475569] leading-relaxed">
+                    AI-powered career-readiness insights that benchmark your problem-solving, projects, and interview readiness in real time.
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {['Problem Solving', 'System Design', 'Projects'].map((comp) => (
+                      <button
+                        key={comp}
+                        type="button"
+                        onClick={() => setActiveCompetency(comp)}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                          activeCompetency === comp
+                            ? 'bg-[#0B1B3B] text-white'
+                            : 'bg-[#FAF8F5] text-[#475569] border border-[#0B1B3B]/10'
+                        }`}
+                      >
+                        {comp}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="rounded-xl border border-[#0B1B3B]/10 bg-[#0B1B3B] text-white p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wider text-[#C89B3C] font-bold">
+                          Career Twin · {activeCompetency}
+                        </div>
+                        <div className="text-lg font-bold mt-0.5">
+                          {activeCompetency === 'Problem Solving' && '78% Placement Readiness'}
+                          {activeCompetency === 'System Design' && '84% Architecture Readiness'}
+                          {activeCompetency === 'Projects' && '91% Portfolio Evidence'}
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-md bg-white/10 text-xs font-semibold text-[#C89B3C]">
+                        Live Twin
+                      </span>
+                    </div>
+                    <div className="space-y-2 text-xs">
+                      {[
+                        { label: 'Technical Skills', pct: activeCompetency === 'Problem Solving' ? 92 : activeCompetency === 'System Design' ? 88 : 94 },
+                        { label: 'Communication', pct: 85 },
+                        { label: 'Aptitude & Logic', pct: activeCompetency === 'Problem Solving' ? 80 : 84 }
+                      ].map((bar) => (
+                        <div key={bar.label} className="space-y-1">
+                          <div className="flex justify-between text-white/80">
+                            <span>{bar.label}</span>
+                            <span className="font-semibold text-white">{bar.pct}%</span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                            <div className="h-full rounded-full bg-[#C89B3C]" style={{ width: `${bar.pct}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="px-6 sm:px-8 py-4 bg-[#FAF8F5] border-t border-[#0B1B3B]/10">
+                  <button
+                    type="button"
+                    onClick={triggerStudentAuth}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0B1B3B] hover:text-[#2D5BFF] cursor-pointer"
+                  >
+                    Explore Career Twin <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </article>
+
+              {/* 2. CodeCinema */}
+              <article className="bg-white rounded-2xl border border-[#0B1B3B]/10 overflow-hidden flex flex-col">
+                <div className="p-6 sm:p-8 space-y-4 flex-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#2D5BFF]">02 / CodeCinema</span>
+                    <Film className="w-5 h-5 text-[#C89B3C]" />
+                  </div>
+                  <h3 className="font-['Playfair_Display',Georgia,serif] text-2xl font-bold text-[#0B1B3B]">
+                    CodeCinema
+                  </h3>
+                  <p className="text-sm text-[#475569] leading-relaxed">
+                    Transform complex source code into visual architectures so students understand data flow, modules, and system boundaries.
+                  </p>
+                  <div className="rounded-xl border border-[#0B1B3B]/10 bg-[#0B1B3B] text-white p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#C89B3C]">
+                        CodeCinema · Architecture Engine
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] font-semibold text-white/90">
+                        Visual Flow
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                      <div className="p-2.5 rounded-lg bg-white/5 border border-white/10">
+                        <div className="font-bold text-white">1. Parse</div>
+                        <div className="text-[11px] text-white/70 mt-0.5">Source Code</div>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-white/5 border border-white/10">
+                        <div className="font-bold text-[#C89B3C]">2. Map</div>
+                        <div className="text-[11px] text-white/70 mt-0.5">Data &amp; Modules</div>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-white/5 border border-white/10">
+                        <div className="font-bold text-white">3. Play</div>
+                        <div className="text-[11px] text-white/70 mt-0.5">Step-by-Step</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="px-6 sm:px-8 py-4 bg-[#FAF8F5] border-t border-[#0B1B3B]/10">
+                  <button
+                    type="button"
+                    onClick={triggerStudentAuth}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0B1B3B] hover:text-[#2D5BFF] cursor-pointer"
+                  >
+                    Explore CodeCinema <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </article>
+
+              {/* 3. AI Career Mentor */}
+              <article className="bg-white rounded-2xl border border-[#0B1B3B]/10 overflow-hidden flex flex-col">
+                <div className="p-6 sm:p-8 space-y-4 flex-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#2D5BFF]">03 / AI Career Mentor</span>
+                    <Brain className="w-5 h-5 text-[#C89B3C]" />
+                  </div>
+                  <h3 className="font-['Playfair_Display',Georgia,serif] text-2xl font-bold text-[#0B1B3B]">
+                    AI Career Mentor
+                  </h3>
+                  <p className="text-sm text-[#475569] leading-relaxed">
+                    Personalized academic and career guidance available 24/7 — from debugging assignments to planning placement sprints.
+                  </p>
+
+                  <div className="rounded-xl border border-[#0B1B3B]/10 bg-[#FAF8F5] p-4 space-y-3">
+                    <div className="max-h-36 overflow-y-auto space-y-2 text-xs">
+                      {mentorHistory.map((msg, idx) => (
+                        <div
+                          key={idx}
+                          className={`p-2.5 rounded-lg ${
+                            msg.sender === 'user'
+                              ? 'bg-[#0B1B3B] text-white ml-8'
+                              : 'bg-white text-[#0B1B3B] border border-[#0B1B3B]/10 mr-8'
+                          }`}
+                        >
+                          {msg.text}
+                        </div>
+                      ))}
+                      {isMentorTyping && (
+                        <div className="text-xs text-[#64748B] italic px-1">Mentor is thinking...</div>
+                      )}
+                    </div>
+                    <form onSubmit={handleMentorSend} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={mentorInput}
+                        onChange={(e) => setMentorInput(e.target.value)}
+                        placeholder="Ask about placements, DSA, or projects..."
+                        className="flex-1 px-3 py-2 rounded-lg bg-white border border-[#0B1B3B]/15 text-xs text-[#0B1B3B] focus:outline-none focus:border-[#2D5BFF]"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Send message to AI Mentor"
+                        className="px-3 py-2 rounded-lg bg-[#0B1B3B] text-white hover:bg-[#132B5C] cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                      </button>
+                    </form>
+                  </div>
+                </div>
+                <div className="px-6 sm:px-8 py-4 bg-[#FAF8F5] border-t border-[#0B1B3B]/10">
+                  <button
+                    type="button"
+                    onClick={triggerStudentAuth}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0B1B3B] hover:text-[#2D5BFF] cursor-pointer"
+                  >
+                    Explore AI Career Mentor <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </article>
+
+              {/* 4. Placement Commander */}
+              <article className="bg-white rounded-2xl border border-[#0B1B3B]/10 overflow-hidden flex flex-col">
+                <div className="p-6 sm:p-8 space-y-4 flex-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#2D5BFF]">04 / Placement Commander</span>
+                    <Target className="w-5 h-5 text-[#C89B3C]" />
+                  </div>
+                  <h3 className="font-['Playfair_Display',Georgia,serif] text-2xl font-bold text-[#0B1B3B]">
+                    Placement Commander
+                  </h3>
+                  <p className="text-sm text-[#475569] leading-relaxed">
+                    Intelligent placement preparation combining company-specific papers, aptitude sprints, AI mock interviews, and resume scoring.
+                  </p>
+                  <div className="rounded-xl border border-[#0B1B3B]/10 bg-[#FAF8F5] p-4 space-y-3">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3B]">
+                      <span>Placement Readiness Breakdown</span>
+                      <span className="text-[#C89B3C] font-bold">Target: Tier-1 Tech</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {[
+                        { label: 'Aptitude Sprints', value: '92% Accuracy' },
+                        { label: 'AI Mock Interviews', value: '8.6 / 10 Score' },
+                        { label: 'Resume Intelligence', value: 'ATS Verified' },
+                        { label: 'Company Papers', value: '24+ Drives' }
+                      ].map((metric) => (
+                        <div key={metric.label} className="p-3 rounded-lg bg-white border border-[#0B1B3B]/10">
+                          <div className="text-[11px] text-[#64748B] font-medium">{metric.label}</div>
+                          <div className="text-xs font-bold text-[#0B1B3B] mt-0.5">{metric.value}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="px-6 sm:px-8 py-4 bg-[#FAF8F5] border-t border-[#0B1B3B]/10 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setShowDiagnosticModal(true)}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0B1B3B] hover:text-[#2D5BFF] cursor-pointer"
+                  >
+                    Explore Placement Commander <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </article>
+            </div>
           </div>
+        </section>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            
-            {/* Features Showcase */}
-            <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
-              {[
-                { title: "Instant Doubt Resolution", desc: "Break down complex STEM and core engineering topics step-by-step." },
-                { title: "Code Debugging & Explanations", desc: "Highlight runtime complexity bugs and syntax errors directly in Monaco editor." },
-                { title: "Personalized Learning Paths", desc: "Adapts to your current pace and recommends targeted sessional study notes." },
-                { title: "AI-Generated Practice Questions", desc: "Company-aligned MCQs and coding challenges refreshed daily." },
-                { title: "Academic Assistance", desc: "Syllabus tracking across engineering departments (CSE, ECE, Mech, Civil)." },
-                { title: "Interview Preparation", desc: "Real-time speech evaluation and behavioral interview feedback." }
-              ].map((f, idx) => (
-                <div key={idx} className="p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-[#7553E8]/40 transition-colors">
-                  <h4 className="text-sm font-black text-[#101A35] flex items-center gap-2">
-                    <CheckCircle className="w-4 h-4 text-[#7553E8] shrink-0" />
-                    <span>{f.title}</span>
-                  </h4>
-                  <p className="text-xs text-gray-500 mt-1 pl-6">{f.desc}</p>
+        {/* SECTION 04 — COMPLETE ECOSYSTEM */}
+        <section id="ecosystem" className="py-20 bg-white border-b border-[#0B1B3B]/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="max-w-3xl mb-12">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#C89B3C] mb-3">
+                Complete Ecosystem
+              </p>
+              <h2 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-bold text-[#0B1B3B]">
+                Everything Students Need. One Connected Platform.
+              </h2>
+            </div>
+
+            {/* 5 Connected Modules */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {ECOSYSTEM_MODULES.map((mod) => (
+                <div
+                  key={mod.id}
+                  className={`p-5 rounded-xl border ${mod.accent} transition-colors`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold tracking-wide text-[#0B1B3B]">{mod.name}</h3>
+                    <span className="text-xs font-semibold text-[#2D5BFF]">{mod.tagline}</span>
+                  </div>
+                  <p className="text-xs text-[#475569] mt-2 leading-relaxed">{mod.description}</p>
                 </div>
               ))}
             </div>
 
-            {/* Interactive Live Chat Simulation */}
-            <div className="lg:col-span-7">
-              <div className="rounded-3xl bg-white border border-gray-200 shadow-xl overflow-hidden flex flex-col h-[480px]">
-                
-                {/* Chat Header */}
-                <div className="p-4 bg-[#0A0F1D] text-white flex items-center justify-between border-b border-white/10 shadow-sm">
-                  <div className="flex items-center gap-3">
-                    <div className="relative">
-                      <Realistic3DLogo size="sm" />
-                      <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#00B987] border-2 border-[#0A0F1D] animate-pulse z-20" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-extrabold tracking-normal font-sans flex items-center gap-2">
-                        <span>Lumixora AI Career Mentor</span>
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#7553E8]/20 text-[#08BFD0] font-mono font-medium border border-[#7553E8]/30">v2.5</span>
-                      </h4>
-                      <span className="text-[11px] text-[#00B987] flex items-center gap-1 font-medium font-sans">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#00B987]" /> Autonomous Career Twin Agent
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-sans font-medium px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-gray-300">
-                      Live Simulation
-                    </span>
-                  </div>
-                </div>
+            {/* Supporting Features Grouped Intelligently */}
+            <div className="mt-10 p-6 rounded-2xl bg-[#FAF8F5] border border-[#0B1B3B]/10">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#64748B] mb-4">
+                Integrated Capabilities Across the Ecosystem
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                {SUPPORTING_FEATURES.map((feat) => (
+                  <span
+                    key={feat}
+                    className="px-3.5 py-1.5 rounded-lg bg-white border border-[#0B1B3B]/10 text-xs font-semibold text-[#0B1B3B]"
+                  >
+                    {feat}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
 
-                {/* Chat Log */}
-                <div className="p-5 flex-1 overflow-y-auto space-y-4 bg-[#F8FAFD] font-sans">
-                  {mentorHistory.map((m, idx) => (
-                    <div
-                      key={idx}
-                      className={`flex items-end gap-2.5 ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}
-                    >
-                      {m.sender !== 'user' && (
-                        <Realistic3DLogo size="xs" interactive={false} showGlow={false} />
-                      )}
-                      <div
-                        className={`max-w-[85%] p-4 rounded-2xl text-[13px] sm:text-sm font-normal font-sans leading-relaxed tracking-normal break-words ${
-                          m.sender === 'user'
-                            ? 'bg-[#101A35] text-white rounded-br-none shadow-sm font-medium'
-                            : 'bg-white text-gray-800 border border-gray-200 rounded-bl-none shadow-xs'
-                        }`}
-                        style={{ letterSpacing: 'normal', fontFeatureSettings: '"kern" 1' }}
-                      >
-                        {m.text}
-                      </div>
+        {/* SECTION 05 — TRUST, COMMUNITY AND MISSION */}
+        <section id="trust" className="py-20 border-b border-[#0B1B3B]/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+              <div className="max-w-2xl">
+                <p className="text-xs font-bold uppercase tracking-widest text-[#C89B3C] mb-3">
+                  Trust, Community & Mission
+                </p>
+                <h2 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-4xl font-bold text-[#0B1B3B]">
+                  Built Around Real Progress. Designed for Real Opportunities.
+                </h2>
+              </div>
+
+              {/* Audience Perspectives */}
+              <div className="inline-flex p-1 rounded-xl bg-white border border-[#0B1B3B]/10 self-start">
+                {[
+                  { id: 'students', label: 'For Students' },
+                  { id: 'colleges', label: 'For Colleges' },
+                  { id: 'employers', label: 'For Employers' }
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSelectedAudience(tab.id)}
+                    className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      selectedAudience === tab.id
+                        ? 'bg-[#0B1B3B] text-white'
+                        : 'text-[#475569] hover:text-[#0B1B3B]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+              {/* Mission & Founder Story */}
+              <div className="lg:col-span-6 bg-white rounded-2xl border border-[#0B1B3B]/10 p-6 sm:p-8 flex flex-col justify-between space-y-6">
+                <div className="space-y-4">
+                  <div className="flex items-center gap-4">
+                    <img
+                      src="/founder_sowban.png"
+                      alt="Shaik Sowban — Founder & CEO of Lumixora"
+                      className="w-16 h-16 rounded-full object-cover border-2 border-[#C89B3C]"
+                    />
+                    <div>
+                      <h3 className="font-['Playfair_Display',Georgia,serif] text-xl font-bold text-[#0B1B3B]">
+                        Shaik Sowban
+                      </h3>
+                      <p className="text-xs font-semibold text-[#64748B]">Founder & CEO, Lumixora (VYOMRA)</p>
                     </div>
-                  ))}
-                  {isMentorTyping && (
-                    <div className="flex justify-start">
-                      <div className="p-3 bg-white border border-gray-200 rounded-2xl rounded-bl-none text-xs text-gray-500 flex items-center gap-1.5 shadow-xs">
-                        <span className="w-2 h-2 rounded-full bg-[#7553E8] animate-bounce" />
-                        <span className="w-2 h-2 rounded-full bg-[#08BFD0] animate-bounce [animation-delay:0.2s]" />
-                        <span className="w-2 h-2 rounded-full bg-[#00B987] animate-bounce [animation-delay:0.4s]" />
-                      </div>
-                    </div>
+                  </div>
+
+                  {selectedAudience === 'students' && (
+                    <p className="text-sm text-[#475569] leading-relaxed">
+                      &ldquo;Students don&apos;t lack talent — they lack a connected system that turns daily classroom learning into verified projects and placement confidence. Lumixora bridges that gap.&rdquo;
+                    </p>
+                  )}
+                  {selectedAudience === 'colleges' && (
+                    <p className="text-sm text-[#475569] leading-relaxed">
+                      &ldquo;For institutions and TPO cells, Lumixora provides structured curriculum support, real-time placement readiness telemetry, and campus-wide assessment infrastructure.&rdquo;
+                    </p>
+                  )}
+                  {selectedAudience === 'employers' && (
+                    <p className="text-sm text-[#475569] leading-relaxed">
+                      &ldquo;For hiring teams, Lumixora replaces unverified resumes with Career Twin readiness scores, real project repositories, and benchmarked problem-solving evidence.&rdquo;
+                    </p>
                   )}
                 </div>
 
-                {/* Input Bar */}
-                <form onSubmit={handleMentorSend} className="p-3 bg-white border-t border-gray-200 flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={mentorInput}
-                    onChange={(e) => setMentorInput(e.target.value)}
-                    placeholder="Ask about your Career Twin, algorithms, or interview tips..."
-                    className="flex-1 px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-xs sm:text-sm focus:outline-none focus:border-[#7553E8]"
-                  />
+                <div className="pt-4 border-t border-[#0B1B3B]/10 flex flex-wrap items-center justify-between gap-4">
                   <button
-                    type="submit"
-                    className="p-2.5 rounded-xl bg-[#7553E8] hover:bg-[#5f3fd6] text-white cursor-pointer transition-colors shadow-sm"
+                    type="button"
+                    onClick={() => setShowAmbassadorModal(true)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#FAF8F5] border border-[#C89B3C]/50 text-xs font-bold text-[#0B1B3B] hover:bg-[#C89B3C]/10 transition-colors cursor-pointer"
                   >
-                    <Send className="w-4 h-4" />
+                    <Users className="w-4 h-4 text-[#C89B3C]" />
+                    Join Campus Ambassador Programme
                   </button>
-                </form>
-
+                  <button
+                    type="button"
+                    onClick={() => setShowTeamPortal(true)}
+                    className="text-xs font-semibold text-[#2D5BFF] hover:underline cursor-pointer"
+                  >
+                    Meet Our Team →
+                  </button>
+                </div>
               </div>
-            </div>
 
-          </div>
-
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 06: GAMIFIED LEARNING ECOSYSTEM (Make Progress Feel Like Progress)
-      ───────────────────────────────────────────────────────────────── */}
-      <section className="py-20 md:py-28 bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-          
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="text-xs font-black uppercase tracking-widest text-[#00B987]">Gamified Engagement</span>
-            <h2 className="text-3xl sm:text-5xl font-black text-[#101A35]">
-              Make Progress Feel Like Progress.
-            </h2>
-            <p className="text-sm sm:text-base text-gray-600">
-              Encourage consistent improvement, not meaningless points collection. Rewards in Lumixora are tied directly to genuine skill mastery and placement readiness.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 space-y-3 hover:shadow-md transition-shadow">
-              <div className="w-10 h-10 rounded-2xl bg-amber-400/10 text-amber-500 flex items-center justify-center">
-                <Target className="w-5 h-5" />
-              </div>
-              <h4 className="text-base font-black text-[#101A35]">Daily & Weekly Missions</h4>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                Structured quests like "Solve 2 Code Arena problems" or "Review 1 Sessional paper" that build daily habits.
-              </p>
-              <span className="inline-block text-[10px] font-mono font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md">
-                +45 to +120 AP
-              </span>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 space-y-3 hover:shadow-md transition-shadow">
-              <div className="w-10 h-10 rounded-2xl bg-[#7553E8]/10 text-[#7553E8] flex items-center justify-center">
-                <Flame className="w-5 h-5" />
-              </div>
-              <h4 className="text-base font-black text-[#101A35]">XP, Levels & Streaks</h4>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                Earn Aura Points (AP) and Synaptic Coins (SC) that unlock placement masterclasses and premium AI interview simulations.
-              </p>
-              <span className="inline-block text-[10px] font-mono font-bold text-[#7553E8] bg-[#7553E8]/10 px-2 py-0.5 rounded-md">
-                Tier Progression
-              </span>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 space-y-3 hover:shadow-md transition-shadow">
-              <div className="w-10 h-10 rounded-2xl bg-[#08BFD0]/10 text-[#08BFD0] flex items-center justify-center">
-                <Award className="w-5 h-5" />
-              </div>
-              <h4 className="text-base font-black text-[#101A35]">17 Verifiable Badges</h4>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                Milestones like "Verified Ship", "Clean Proctor", and "Algorithm Master" that can be verified by employers.
-              </p>
-              <span className="inline-block text-[10px] font-mono font-bold text-[#08BFD0] bg-[#08BFD0]/10 px-2 py-0.5 rounded-md">
-                Cryptographic Proof
-              </span>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 space-y-3 hover:shadow-md transition-shadow">
-              <div className="w-10 h-10 rounded-2xl bg-[#00B987]/10 text-[#00B987] flex items-center justify-center">
-                <Trophy className="w-5 h-5" />
-              </div>
-              <h4 className="text-base font-black text-[#101A35]">Campus Leaderboards</h4>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                Healthy peer benchmarking across colleges (GPREC, Ashoka) filtered by department, year, and test speed.
-              </p>
-              <span className="inline-block text-[10px] font-mono font-bold text-[#00B987] bg-[#00B987]/10 px-2 py-0.5 rounded-md">
-                Institutional Rank
-              </span>
-            </div>
-
-          </div>
-
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 07: PLACEMENT INTELLIGENCE (Preparation that knows where you're headed)
-      ───────────────────────────────────────────────────────────────── */}
-      <section id="placement-intelligence" className="py-20 md:py-32 bg-[#101A35] text-white relative">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-          
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="text-xs font-black uppercase tracking-widest text-[#08BFD0]">Corporate Readiness</span>
-            <h2 className="text-3xl sm:text-5xl font-black text-white">
-              Preparation That Knows Where You're Headed.
-            </h2>
-            <p className="text-sm sm:text-base text-gray-300">
-              Lumixora brings every important component of placement preparation into one connected environment.
-            </p>
-          </div>
-
-          {/* 7 Components Table / Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[
-              { component: "Aptitude Drills", experience: "Quantitative, logical, and verbal practice tests with detailed time analysis." },
-              { component: "Coding Practice", experience: "DSA, programming languages, and live execution in the Monaco compiler." },
-              { component: "Core Technical", experience: "OS, DBMS, Computer Networks, and System Design subject preparation." },
-              { component: "Communication", experience: "English fluency, pronunciation, and pitch clarity via SpeakVerse audio engine." },
-              { component: "AI Mock Interviews", experience: "Realistic video & voice simulations with automated transcript scoring." },
-              { component: "Resume Intelligence", experience: "ATS resume scoring, bullet point optimization, and job-match benchmarking." },
-              { component: "Company Tracks", experience: "TCS, Infosys, Amazon, and Google specific past interview papers and patterns." }
-            ].map((c, idx) => (
-              <div key={idx} className="p-6 rounded-3xl bg-white/[0.04] border border-white/10 hover:border-[#08BFD0]/50 transition-all space-y-2">
-                <span className="text-xs font-mono font-bold text-[#08BFD0]">0{idx + 1}. COMPONENT</span>
-                <h4 className="text-lg font-black text-white">{c.component}</h4>
-                <p className="text-xs text-gray-400 leading-relaxed">{c.experience}</p>
-              </div>
-            ))}
-          </div>
-
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 08: BUILD-TO-PROVE STUDIO (Don't Just Complete Courses. Build Something That Matters)
-      ───────────────────────────────────────────────────────────────── */}
-      <section className="py-20 md:py-28 bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="text-xs font-black uppercase tracking-widest text-[#7553E8]">Practical Mastery</span>
-            <h2 className="text-3xl sm:text-4xl font-black text-[#101A35]">
-              Don't Just Complete Courses. Build Something That Matters.
-            </h2>
-            <p className="text-sm sm:text-base text-gray-600">
-              Students convert theoretical knowledge into demonstrable evidence that employers can actually evaluate.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-4 text-center">
-            {[
-              { icon: Compass, title: "Project Roadmaps" },
-              { icon: Target, title: "Milestone Tracking" },
-              { icon: Terminal, title: "Coding Workspaces" },
-              { icon: Code, title: "GitHub Integration" },
-              { icon: Users, title: "Peer Collaboration" },
-              { icon: Activity, title: "Project Reviews" },
-              { icon: Globe, title: "Portfolio Generation" }
-            ].map((p, idx) => {
-              const Icon = p.icon;
-              return (
-                <div key={idx} className="p-5 rounded-2xl bg-[#FAFBFF] border border-gray-200/80 space-y-2 hover:border-[#7553E8] transition-colors">
-                  <div className="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center mx-auto text-[#7553E8] shadow-xs">
-                    <Icon className="w-5 h-5" />
+              {/* Verified Partner Campuses */}
+              <div className="lg:col-span-6 bg-white rounded-2xl border border-[#0B1B3B]/10 overflow-hidden flex flex-col">
+                <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between space-y-5">
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#64748B] mb-3">
+                      Student Community Across Campuses ({liveStats.usersCount}+ Students · {liveStats.notesCount}+ Resources)
+                    </div>
+                    <div className="flex flex-wrap items-center gap-5">
+                      <img src="/gprec_logo.png" alt="GPREC" className="h-9 object-contain" />
+                      <img src="/rgukt_logo.png" alt="RGUKT" className="h-9 object-contain" />
+                      <img src="/vitap_logo.png" alt="VIT-AP" className="h-9 object-contain" />
+                      <img src="/svce_logo.png" alt="SVCE" className="h-9 object-contain" />
+                      <img src="/annamacharya_logo.png" alt="Annamacharya" className="h-9 object-contain" />
+                    </div>
                   </div>
-                  <h4 className="text-xs font-extrabold text-[#101A35]">{p.title}</h4>
                 </div>
-              );
-            })}
-          </div>
-
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION: CAMPUS AMBASSADOR SHOWCASE (Key Previous Feature Preserved)
-      ───────────────────────────────────────────────────────────────── */}
-      <section id="campus-ambassador" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-12">
-        <div className="bg-gradient-to-br from-[#181524] via-[#10101b] to-[#1c1410] rounded-3xl p-6 sm:p-10 border-2 border-amber-500/40 shadow-2xl relative overflow-hidden text-white">
-          
-          <div className="absolute top-0 right-0 w-80 h-80 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute bottom-0 left-0 w-80 h-80 bg-[#08BFD0]/10 rounded-full blur-3xl pointer-events-none" />
-
-          <div className="relative z-10 space-y-8">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-white/10 pb-6">
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-black uppercase tracking-wider">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Cohort 1 Recruitment Active · No Login Needed</span>
-                </div>
-                <h2 className="text-2xl sm:text-4xl font-black text-white tracking-tight">
-                  Lead Lumixora at Your Campus 🌟
-                </h2>
-                <p className="text-gray-300 text-xs sm:text-sm max-w-2xl leading-relaxed">
-                  Join the official Lumixora Campus Ambassador Program 2026. Represent your college, drive AI innovation, gain direct 1-on-1 founder mentorship, and earn verified leadership credentials from Vyomra.
-                </p>
-              </div>
-
-              <div className="shrink-0">
-                <button
-                  onClick={() => setShowAmbassadorModal(true)}
-                  className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-400 text-black font-black text-xs sm:text-sm uppercase tracking-wider shadow-[0_0_25px_rgba(245,158,11,0.4)] hover:scale-105 transition-all cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <Award className="w-4 h-4 text-black" />
-                  <span>Apply Now (Free · 2 Mins)</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* 4 Pillars Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-4 rounded-2xl bg-white/[0.03] border border-amber-500/20 hover:border-amber-400/50 transition-all space-y-1.5">
-                <span className="text-2xl">📜</span>
-                <h4 className="font-extrabold text-white text-xs sm:text-sm">Official Experience Letter</h4>
-                <p className="text-[11px] text-gray-400 leading-relaxed">Verified certificate & leadership credentials from Lumixora (by Vyomra).</p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-white/[0.03] border border-[#08BFD0]/20 hover:border-[#08BFD0]/50 transition-all space-y-1.5">
-                <span className="text-2xl">🌟</span>
-                <h4 className="font-extrabold text-white text-xs sm:text-sm">Founder Mentorship</h4>
-                <p className="text-[11px] text-gray-400 leading-relaxed">Direct weekly sessions with Founder Shaik Sowban on AI & engineering.</p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-white/[0.03] border border-purple-500/20 hover:border-purple-400/50 transition-all space-y-1.5">
-                <span className="text-2xl">🤝</span>
-                <h4 className="font-extrabold text-white text-xs sm:text-sm">Inter-College Network</h4>
-                <p className="text-[11px] text-gray-400 leading-relaxed">Connect across GPREC, VIT-AP, Ashoka & expanding national campuses.</p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-white/[0.03] border border-[#00B987]/20 hover:border-[#00B987]/50 transition-all space-y-1.5">
-                <span className="text-2xl">💎</span>
-                <h4 className="font-extrabold text-white text-xs sm:text-sm">LOR & Free AI Pro</h4>
-                <p className="text-[11px] text-gray-400 leading-relaxed">Letter of Recommendation for top 10% + 10,000 Synaptic Coins.</p>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 09: THREE CONNECTED ECOSYSTEMS (One Ecosystem. Three Powerful Perspectives)
-      ───────────────────────────────────────────────────────────────── */}
-      <section id="ecosystems" className="py-20 md:py-32 bg-[#F4F6FB] border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-          
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="text-xs font-black uppercase tracking-widest text-[#08BFD0]">Unified Platform</span>
-            <h2 className="text-3xl sm:text-5xl font-black text-[#101A35]">
-              One Ecosystem. Three Powerful Perspectives.
+        {/* SECTION 06 — FINAL CALL TO ACTION */}
+        <section className="py-20 bg-[#0B1B3B] text-white">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
+            <h2 className="font-['Playfair_Display',Georgia,serif] text-3xl sm:text-5xl font-bold leading-tight">
+              Your Future Won&apos;t Build Itself.
             </h2>
-            <p className="text-sm sm:text-base text-gray-600">
-              Transforming potential into proof for students, colleges, and hiring partners.
+            <p className="text-base sm:text-lg text-white/80 max-w-2xl mx-auto">
+              Start building the skills, evidence and confidence that move your career forward.
             </p>
-          </div>
-
-          {/* 3 Audience Perspective Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            
-            {/* For Students */}
-            <div className="p-8 rounded-3xl bg-white border border-gray-200 shadow-sm hover:shadow-xl hover:border-[#7553E8] transition-all space-y-6 flex flex-col justify-between">
-              <div className="space-y-4">
-                <div className="w-12 h-12 rounded-2xl bg-[#7553E8]/10 text-[#7553E8] flex items-center justify-center">
-                  <GraduationCap className="w-6 h-6" />
-                </div>
-                <h3 className="text-2xl font-black text-[#101A35]">For Students</h3>
-                <p className="text-sm text-gray-600 leading-relaxed">
-                  Build demonstrable skills, develop verified projects, track readiness with your Career Twin, prepare for placements, and showcase capabilities directly to companies.
-                </p>
-              </div>
+            <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
               <button
-                onClick={() => handleAuth('student')}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#101A35] hover:bg-[#1E2E5D] text-white font-black text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm"
+                type="button"
+                onClick={triggerStudentAuth}
+                className="inline-flex items-center gap-2 px-7 py-3.5 rounded-lg bg-[#C89B3C] text-[#0B1B3B] text-sm font-bold hover:bg-[#D4AF37] transition-colors cursor-pointer"
               >
-                <span>Start Your Journey</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#08BFD0]" />
+                Get Started Now
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={triggerTeamAuth}
+                className="inline-flex items-center gap-2 px-7 py-3.5 rounded-lg border border-white/25 text-white text-sm font-semibold hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                For Institutions &amp; Colleges
               </button>
             </div>
-
-            {/* For Colleges */}
-            <div className="p-8 rounded-3xl bg-white border border-gray-200 shadow-sm hover:shadow-xl hover:border-[#08BFD0] transition-all space-y-6 flex flex-col justify-between">
-              <div className="space-y-4">
-                <div className="w-12 h-12 rounded-2xl bg-[#08BFD0]/10 text-[#08BFD0] flex items-center justify-center">
-                  <Building2 className="w-6 h-6" />
-                </div>
-                <h3 className="text-2xl font-black text-[#101A35]">For Colleges</h3>
-                <p className="text-sm text-gray-600 leading-relaxed">
-                  Monitor student skill progression, identify departmental bottlenecks, conduct automated proctored assessments, and boost institution placement metrics with granular analytics.
-                </p>
-              </div>
-              <button
-                onClick={() => handleAuth('faculty')}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#FAFBFF] border border-gray-300 hover:border-[#08BFD0] text-[#101A35] font-black text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
-              >
-                <span>Explore Institutional Solutions</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#08BFD0]" />
-              </button>
-            </div>
-
-            {/* For Employers */}
-            <div className="p-8 rounded-3xl bg-white border border-gray-200 shadow-sm hover:shadow-xl hover:border-[#00B987] transition-all space-y-6 flex flex-col justify-between">
-              <div className="space-y-4">
-                <div className="w-12 h-12 rounded-2xl bg-[#00B987]/10 text-[#00B987] flex items-center justify-center">
-                  <Briefcase className="w-6 h-6" />
-                </div>
-                <h3 className="text-2xl font-black text-[#101A35]">For Employers</h3>
-                <p className="text-sm text-gray-600 leading-relaxed">
-                  Discover pre-vetted campus talent through actual code submissions, test marks, and verified project evidence rather than filtering fabricated resumes.
-                </p>
-              </div>
-              <button
-                onClick={() => handleAuth('student')}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#00B987] hover:bg-[#009e73] text-black font-black text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm"
-              >
-                <span>Discover Talent</span>
-                <ArrowRight className="w-3.5 h-3.5 text-black" />
-              </button>
-            </div>
-
           </div>
+        </section>
+      </main>
 
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 10: PRODUCT ECOSYSTEM SHOWCASE (Learnverse, Codeverse, etc.)
-      ───────────────────────────────────────────────────────────────── */}
-      <section id="ecosystem-modules" className="py-20 md:py-32 bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-          
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="text-xs font-black uppercase tracking-widest text-[#7553E8]">Interconnected Modules</span>
-            <h2 className="text-3xl sm:text-5xl font-black text-[#101A35]">
-              The Lumixora Ecosystem.
-            </h2>
-            <p className="text-sm sm:text-base text-gray-600">
-              Seamlessly connecting each stage of preparation into one cohesive experience.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
-            
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 hover:border-[#7553E8] hover:shadow-lg transition-all space-y-3 flex flex-col justify-between">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#7553E8] block">Module 01</span>
-                <h4 className="text-lg font-black text-[#101A35]">LEARNVERSE</h4>
-                <p className="text-xs text-gray-600 leading-relaxed mt-1">
-                  Learning resources, AI mentorship, academic support, and personalized study journeys.
-                </p>
-              </div>
-              <span className="text-[11px] font-bold text-[#7553E8]">Academic Intelligence</span>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 hover:border-[#08BFD0] hover:shadow-lg transition-all space-y-3 flex flex-col justify-between">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#08BFD0] block">Module 02</span>
-                <h4 className="text-lg font-black text-[#101A35]">CODEVERSE</h4>
-                <p className="text-xs text-gray-600 leading-relaxed mt-1">
-                  Interactive coding practice, programming challenges, and live Monaco execution.
-                </p>
-              </div>
-              <span className="text-[11px] font-bold text-[#08BFD0]">Code Arena Engine</span>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 hover:border-[#00B987] hover:shadow-lg transition-all space-y-3 flex flex-col justify-between">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#00B987] block">Module 03</span>
-                <h4 className="text-lg font-black text-[#101A35]">BUILDVERSE</h4>
-                <p className="text-xs text-gray-600 leading-relaxed mt-1">
-                  Real projects, practical implementation, milestone tasks, and portfolio development.
-                </p>
-              </div>
-              <span className="text-[11px] font-bold text-[#00B987]">Build Studio</span>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 hover:border-amber-500 hover:shadow-lg transition-all space-y-3 flex flex-col justify-between">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-amber-500 block">Module 04</span>
-                <h4 className="text-lg font-black text-[#101A35]">CAREERVERSE</h4>
-                <p className="text-xs text-gray-600 leading-relaxed mt-1">
-                  Target career paths, AI interview preparation, and placement intelligence dashboards.
-                </p>
-              </div>
-              <span className="text-[11px] font-bold text-amber-500">Career Twin Engine</span>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-[#FAFBFF] border border-gray-200 hover:border-[#7553E8] hover:shadow-lg transition-all space-y-3 flex flex-col justify-between">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#7553E8] block">Module 05</span>
-                <h4 className="text-lg font-black text-[#101A35]">CONNECTVERSE</h4>
-                <p className="text-xs text-gray-600 leading-relaxed mt-1">
-                  Verified internships, multi-campus hackathons, squad recruitment, and employer connections.
-                </p>
-              </div>
-              <span className="text-[11px] font-bold text-[#7553E8]">Talent Network</span>
-            </div>
-
-          </div>
-
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 11: TRUST AND CREDIBILITY (Built Around Real Progress)
-      ───────────────────────────────────────────────────────────────── */}
-      <section className="py-20 md:py-28 bg-[#F4F6FB] border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="text-xs font-black uppercase tracking-widest text-[#00B987]">Authentic Evidence</span>
-            <h2 className="text-3xl sm:text-4xl font-black text-[#101A35]">
-              Built Around Real Progress. Designed for Real Opportunities.
-            </h2>
-            <p className="text-sm sm:text-base text-gray-600">
-              No invented placement statistics or fabricated testimonials. Every metric reflects authentic student achievements and institutional milestones.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-            <div className="p-6 rounded-3xl bg-white border border-gray-200/80 shadow-xs hover:shadow-md transition-shadow">
-              <span className="text-4xl font-black text-[#101A35] font-mono block tracking-tight">
-                {liveStats.usersCount ? `${liveStats.usersCount}+` : '450+'}
-              </span>
-              <span className="text-xs text-gray-500 font-bold uppercase tracking-wider mt-1 block">
-                Live Registered Scholars
-              </span>
-            </div>
-            <div className="p-6 rounded-3xl bg-white border border-gray-200/80 shadow-xs hover:shadow-md transition-shadow">
-              <span className="text-4xl font-black text-[#7553E8] font-mono block tracking-tight">
-                {liveStats.notesCount ? `${liveStats.notesCount.toLocaleString()}+` : '1,195+'}
-              </span>
-              <span className="text-xs text-gray-500 font-bold uppercase tracking-wider mt-1 block">
-                Verified Notes & Units
-              </span>
-            </div>
-            <div className="p-6 rounded-3xl bg-white border border-gray-200/80 shadow-xs hover:shadow-md transition-shadow">
-              <span className="text-4xl font-black text-[#08BFD0] font-mono block tracking-tight">
-                24/7
-              </span>
-              <span className="text-xs text-gray-500 font-bold uppercase tracking-wider mt-1 block">
-                AI Career Copilot & Compiler
-              </span>
-            </div>
-            <div className="p-6 rounded-3xl bg-white border border-gray-200/80 shadow-xs hover:shadow-md transition-shadow flex flex-col items-center justify-center">
-              <span className="text-4xl font-black text-[#00B987] font-mono block tracking-tight">
-                {liveStats.collegesCount ? `${liveStats.collegesCount}+` : '7+'}
-              </span>
-              <span className="text-xs font-black text-[#00B987] uppercase tracking-wider mt-0.5 block">
-                Campuses
-              </span>
-              <span className="text-[11px] text-gray-500 font-bold uppercase tracking-wider mt-1.5 block">
-                {liveStats.campusesLabel}
-              </span>
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 12: FOUNDER AND MISSION (A short, authentic founder story)
-      ───────────────────────────────────────────────────────────────── */}
-      <section id="founder" className="py-20 md:py-28 bg-white border-b border-gray-200">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="p-8 sm:p-12 rounded-3xl bg-[#101A35] text-white border border-white/10 shadow-xl flex flex-col md:flex-row items-center gap-8 relative overflow-hidden">
-            
-            <div className="w-52 h-52 sm:w-64 sm:h-64 shrink-0 relative group flex items-center justify-center">
-              {/* ─── SURROUNDING ELEMENTAL CONIC HALO ─── */}
-              <div 
-                className="absolute w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full pointer-events-none opacity-80 blur-[26px] -z-10 animate-pulse"
-                style={{
-                  background: 'conic-gradient(from 180deg at 50% 50%, rgba(249,115,22,0.5) 0deg, rgba(239,68,68,0.45) 75deg, rgba(168,85,247,0.3) 140deg, rgba(6,182,212,0.55) 220deg, rgba(59,130,246,0.6) 290deg, rgba(245,158,11,0.5) 360deg)'
-                }}
-              />
-
-              {/* ─── FIRE GLOW EFFECT: LEFT & SURROUNDING ─── */}
-              {/* 1. Fire Ambient Core Glow */}
-              <div 
-                className="absolute -left-10 sm:-left-12 top-1/2 -translate-y-1/2 w-40 sm:w-48 h-40 sm:h-48 rounded-full pointer-events-none opacity-85 blur-[22px] animate-fire-glow -z-10"
-                style={{
-                  background: 'radial-gradient(circle, rgba(255,100,0,0.7) 0%, rgba(239,68,68,0.5) 45%, rgba(245,158,11,0.2) 75%, transparent 90%)'
-                }}
-              />
-
-              {/* 2. Rising Fiery Embers & Sparks */}
-              <div className="absolute -left-6 sm:-left-8 bottom-8 sm:bottom-10 w-20 h-40 pointer-events-none overflow-visible z-0">
-                <span className="absolute left-1 bottom-3 w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_8px_#f59e0b,0_0_16px_#ef4444] animate-ember-1" />
-                <span className="absolute left-5 bottom-8 w-2.5 h-2.5 rounded-full bg-orange-400 shadow-[0_0_10px_#f97316,0_0_20px_#dc2626] animate-ember-2" style={{ animationDelay: '0.6s' }} />
-                <span className="absolute left-0 bottom-16 w-1.5 h-1.5 rounded-full bg-yellow-300 shadow-[0_0_6px_#fde047,0_0_12px_#ea580c] animate-ember-3" style={{ animationDelay: '1.2s' }} />
-                <span className="absolute left-6 bottom-4 w-2 h-2 rounded-full bg-rose-400 shadow-[0_0_8px_#f43f5e,0_0_16px_#b91c1c] animate-ember-1" style={{ animationDelay: '1.8s' }} />
-                <span className="absolute left-3 bottom-20 w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_#fbbf24,0_0_12px_#c2410c] animate-ember-2" style={{ animationDelay: '0.3s' }} />
-              </div>
-
-              {/* 3. Dynamic Curved Fire Flame Tongues (SVG) */}
-              <svg 
-                className="absolute -left-8 sm:-left-10 top-1/2 -translate-y-1/2 w-28 h-56 pointer-events-none animate-fire-tongue -z-5 overflow-visible"
-                viewBox="0 0 100 200" 
-                fill="none"
-              >
-                <defs>
-                  <linearGradient id="fireGradLp1" x1="0%" y1="100%" x2="0%" y2="0%">
-                    <stop offset="0%" stopColor="#ef4444" stopOpacity="0.8" />
-                    <stop offset="50%" stopColor="#f97316" stopOpacity="0.75" />
-                    <stop offset="90%" stopColor="#fde047" stopOpacity="0.85" />
-                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0.9" />
-                  </linearGradient>
-                  <linearGradient id="fireGradLp2" x1="0%" y1="100%" x2="0%" y2="0%">
-                    <stop offset="0%" stopColor="#dc2626" stopOpacity="0.6" />
-                    <stop offset="60%" stopColor="#f59e0b" stopOpacity="0.7" />
-                    <stop offset="100%" stopColor="#fef08a" stopOpacity="0.8" />
-                  </linearGradient>
-                  <filter id="fireBlurLp" x="-20%" y="-20%" width="140%" height="140%">
-                    <feGaussianBlur stdDeviation="3" result="blur" />
-                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
-                  </filter>
-                </defs>
-                <path 
-                  d="M70 170 C40 150, 10 110, 25 70 C35 90, 45 80, 40 50 C55 75, 70 45, 65 20 C75 55, 85 90, 70 130 Z" 
-                  fill="url(#fireGradLp1)" 
-                  filter="url(#fireBlurLp)"
-                  opacity="0.85"
-                />
-                <path 
-                  d="M68 150 C50 135, 25 105, 38 75 C45 90, 52 85, 48 65 C58 85, 68 65, 66 40 C72 70, 78 100, 68 150 Z" 
-                  fill="url(#fireGradLp2)" 
-                  opacity="0.9"
-                />
-              </svg>
-
-              {/* ─── WATER FOUNTAIN EFFECT: RIGHT & SURROUNDING ─── */}
-              {/* 1. Water Ambient Core Glow */}
-              <div 
-                className="absolute -right-10 sm:-right-12 top-1/2 -translate-y-1/2 w-40 sm:w-48 h-40 sm:h-48 rounded-full pointer-events-none opacity-85 blur-[22px] animate-water-glow -z-10"
-                style={{
-                  background: 'radial-gradient(circle, rgba(6,182,212,0.7) 0%, rgba(14,165,233,0.5) 45%, rgba(59,130,246,0.2) 75%, transparent 90%)'
-                }}
-              />
-
-              {/* 2. Expanding Water Ripple Splash Waves */}
-              <div className="absolute -right-5 sm:-right-6 bottom-10 sm:bottom-12 w-24 h-24 pointer-events-none -z-10">
-                <span className="absolute inset-0 rounded-full border border-cyan-400/50 animate-water-ripple" />
-                <span className="absolute inset-0 rounded-full border border-sky-400/40 animate-water-ripple" style={{ animationDelay: '1.2s' }} />
-              </div>
-
-              {/* 3. Water Fountain Spray Droplets */}
-              <div className="absolute -right-6 sm:-right-8 bottom-10 sm:bottom-12 w-24 h-44 pointer-events-none overflow-visible z-0">
-                <span className="absolute right-3 bottom-3 w-2.5 h-2.5 rounded-full bg-cyan-200 shadow-[0_0_10px_#22d3ee,0_0_20px_#0284c7] animate-fountain-1" />
-                <span className="absolute right-6 bottom-8 w-3 h-3 rounded-full bg-sky-100 shadow-[0_0_12px_#38bdf8,0_0_24px_#2563eb] animate-fountain-2" style={{ animationDelay: '0.5s' }} />
-                <span className="absolute right-1 bottom-14 w-2 h-2 rounded-full bg-teal-200 shadow-[0_0_8px_#2dd4bf,0_0_16px_#0369a1] animate-fountain-3" style={{ animationDelay: '1.1s' }} />
-                <span className="absolute right-7 bottom-5 w-2 h-2 rounded-full bg-white shadow-[0_0_10px_#ffffff,0_0_18px_#38bdf8] animate-fountain-1" style={{ animationDelay: '1.6s' }} />
-                <span className="absolute right-4 bottom-20 w-2.5 h-2.5 rounded-full bg-cyan-300 shadow-[0_0_10px_#67e8f9] animate-fountain-2" style={{ animationDelay: '0.8s' }} />
-              </div>
-
-              {/* 4. Graceful Arched Water Fountain Stream Jets (SVG) */}
-              <svg 
-                className="absolute -right-8 sm:-right-10 top-1/2 -translate-y-1/2 w-30 h-56 pointer-events-none animate-water-jet -z-5 overflow-visible"
-                viewBox="0 0 100 200" 
-                fill="none"
-              >
-                <defs>
-                  <linearGradient id="waterStreamLp1" x1="0%" y1="100%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#0284c7" stopOpacity="0.75" />
-                    <stop offset="40%" stopColor="#06b6d4" stopOpacity="0.85" />
-                    <stop offset="85%" stopColor="#67e8f9" stopOpacity="0.9" />
-                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0.95" />
-                  </linearGradient>
-                  <linearGradient id="waterStreamLp2" x1="0%" y1="100%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#2563eb" stopOpacity="0.6" />
-                    <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.75" />
-                    <stop offset="100%" stopColor="#a5f3fc" stopOpacity="0.85" />
-                  </linearGradient>
-                  <filter id="waterGlintLp" x="-20%" y="-20%" width="140%" height="140%">
-                    <feGaussianBlur stdDeviation="2.5" result="blur" />
-                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
-                  </filter>
-                </defs>
-                <path 
-                  d="M30 180 C55 150, 75 110, 70 65 C68 45, 82 25, 92 15 C82 35, 78 60, 55 110 C45 135, 38 160, 30 180 Z" 
-                  fill="url(#waterStreamLp1)" 
-                  filter="url(#waterGlintLp)"
-                  opacity="0.85"
-                />
-                <path 
-                  d="M35 160 C55 130, 85 95, 80 50 C86 70, 70 105, 52 135 Z" 
-                  fill="url(#waterStreamLp2)" 
-                  opacity="0.8"
-                />
-                <circle cx="92" cy="15" r="3" fill="#ffffff" filter="drop-shadow(0 0 6px #67e8f9)" />
-                <circle cx="85" cy="30" r="2.2" fill="#a5f3fc" />
-                <circle cx="78" cy="48" r="2.5" fill="#e0f2fe" />
-                <circle cx="68" cy="80" r="2" fill="#38bdf8" />
-              </svg>
-
-              {/* ─── THE EXACT FOUNDER PORTRAIT (Z-10, CRISP & INTACT) ─── */}
-              <img
-                src="/founder.png"
-                alt="Shaik Sowban - Founder"
-                className="w-full h-full object-contain relative z-10 select-none transform transition-transform duration-500 group-hover:scale-105 drop-shadow-[0_20px_40px_rgba(8,191,208,0.4)]"
-                onError={(e) => { e.target.src = '/favicon.png'; }}
-              />
-            </div>
-
-            <div className="space-y-4 text-center md:text-left">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-xs font-bold uppercase tracking-wider text-[#08BFD0]">
-                <span>Founder & Mission</span>
-              </div>
-              <h3 className="text-2xl sm:text-3xl font-black text-white">
-                A Vision to Transform How Students Become Industry-Ready.
-              </h3>
-              <p className="text-sm text-gray-300 leading-relaxed">
-                Lumixora is built on a simple belief: every student deserves the opportunity to develop their capabilities, demonstrate their potential, and access meaningful career opportunities without being held back by credential bias.
-              </p>
-              <div className="pt-2 flex flex-wrap items-center justify-center md:justify-start gap-4 text-xs text-gray-400 font-mono">
-                <span className="font-bold text-white">Shaik Sowban</span>
-                <span>•</span>
-                <span>Founder & Chief Architect</span>
-                <span>•</span>
-                <span className="text-[#08BFD0]">A Product of VYOMRA</span>
-              </div>
-              <div className="pt-2">
-                <button
-                  onClick={() => setShowTeamPortal(true)}
-                  className="text-xs font-extrabold text-[#7553E8] hover:text-[#08BFD0] transition-colors underline cursor-pointer"
-                >
-                  Meet our Full Engineering & Research Team &rarr;
-                </button>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION: FREQUENTLY ASKED QUESTIONS (Preserved from previous version)
-      ───────────────────────────────────────────────────────────────── */}
-      <section className="py-20 md:py-28 bg-[#F4F6FB] border-b border-gray-200">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          <div className="text-center space-y-2">
-            <span className="text-xs font-black uppercase tracking-widest text-[#7553E8]">Got Questions?</span>
-            <h2 className="text-2xl sm:text-4xl font-black text-[#101A35]">
-              Frequently Asked Questions
-            </h2>
-          </div>
-
-          <div className="space-y-3">
-            {faqs.map((faq, idx) => (
-              <div 
-                key={idx} 
-                className="rounded-2xl bg-white border border-gray-200/80 overflow-hidden shadow-xs"
-              >
-                <button
-                  onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
-                  className="w-full p-5 text-left font-black text-sm text-[#101A35] flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/50"
-                >
-                  <span>{faq.q}</span>
-                  <ChevronDown className={`w-4 h-4 text-gray-400 shrink-0 transition-transform ${openFaq === idx ? 'rotate-180 text-[#7553E8]' : ''}`} />
-                </button>
-                {openFaq === idx && (
-                  <div className="p-5 pt-0 text-xs sm:text-sm text-gray-600 leading-relaxed border-t border-gray-100 bg-[#FAFBFF]">
-                    {faq.a}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-
-          {/* Institutional Contact Bar */}
-          <div className="p-4 rounded-2xl bg-white border border-gray-200 text-center text-xs text-gray-600">
-            <span>Want your college or engineering campus onboarded? Email our founders directly at </span>
-            <a href="mailto:lumixora.team@gmail.com" className="font-bold text-[#7553E8] hover:underline font-mono">
-              lumixora.team@gmail.com
-            </a>
-          </div>
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          SECTION 13: FINAL CONVERSION & CALL TO ACTION
-      ───────────────────────────────────────────────────────────────── */}
-      <section className="py-20 md:py-32 bg-[#FAFBFF] relative overflow-hidden">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6 relative z-10">
-          
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white border border-[#7553E8]/20 shadow-xs text-xs font-black uppercase tracking-wider text-[#7553E8]">
-            <Sparkle className="w-3.5 h-3.5" />
-            <span>Your Future Starts Here</span>
-          </div>
-
-          <h2 className="text-3xl sm:text-6xl font-black text-[#101A35] tracking-tight">
-            Your Future Won't Build Itself.
-          </h2>
-
-          <p className="text-base sm:text-lg text-gray-600 max-w-2xl mx-auto leading-relaxed">
-            Start building the skills, evidence and confidence that move your career forward. Your journey starts with Lumixora.
-          </p>
-
-          <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <button
-              onClick={() => handleAuth('student')}
-              className="w-full sm:w-auto px-9 py-4 rounded-2xl bg-[#101A35] hover:bg-[#1E2E5D] text-white font-black text-sm flex items-center justify-center gap-2.5 shadow-xl hover:scale-[1.02] transition-all cursor-pointer"
-            >
-              <span>Get Started Now</span>
-              <ArrowRight className="w-4 h-4 text-[#08BFD0]" />
-            </button>
-            <button
-              onClick={() => handleAuth('faculty')}
-              className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-white hover:bg-gray-50 border border-gray-300 text-[#101A35] font-extrabold text-sm transition-colors cursor-pointer"
-            >
-              For Institutions & Colleges
-            </button>
-          </div>
-
-          <p className="text-xs text-gray-500 font-semibold pt-2">
-            Learn. Build. Prove. Prepare. Connect.
-          </p>
-
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────────
-          FOOTER DESIGN
-      ───────────────────────────────────────────────────────────────── */}
-      <footer className="bg-[#101A35] text-white pt-16 pb-12 border-t border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-8">
-            
-            {/* Col 1 & 2: Brand & Mission */}
-            <div className="md:col-span-2 space-y-4">
-              <div className="flex items-center gap-3">
-                <Realistic3DLogo size="md" />
-                <div>
-                  <span className="text-xl font-black text-white font-sora block">LUMIXORA</span>
-                  <span className="text-[9px] font-bold tracking-widest text-[#08BFD0] uppercase block -mt-0.5">A Product of VYOMRA</span>
-                </div>
-              </div>
-              <p className="text-xs sm:text-sm text-gray-400 leading-relaxed max-w-sm">
-                An intelligent career development ecosystem transforming learning into capabilities and capabilities into opportunities.
-              </p>
-              <span className="text-xs text-[#08BFD0] font-mono block">Connecting the future.</span>
-            </div>
-
-            {/* Col 3: Platform Modules */}
+      {/* FOOTER */}
+      <footer className="bg-[#07132B] text-white/80 border-t border-white/10 py-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-10 border-b border-white/10">
             <div className="space-y-3">
-              <h5 className="text-xs font-black uppercase tracking-wider text-gray-400">Platform</h5>
-              <ul className="space-y-2 text-xs text-gray-300 font-medium">
-                <li><a href="#ecosystem-modules" className="hover:text-white transition-colors">Learnverse</a></li>
-                <li><a href="#ecosystem-modules" className="hover:text-white transition-colors">Codeverse</a></li>
-                <li><a href="#ecosystem-modules" className="hover:text-white transition-colors">Buildverse</a></li>
-                <li><a href="#career-twin" className="hover:text-white transition-colors">Careerverse</a></li>
-                <li><a href="#ecosystems" className="hover:text-white transition-colors">Connectverse</a></li>
+              <div className="flex items-center gap-2.5">
+                <img src="/lumixora_logo_3d.png" alt="Lumixora" className="w-7 h-7 object-contain" />
+                <span className="font-['Playfair_Display',Georgia,serif] text-lg font-bold text-white">
+                  LUMIXORA
+                </span>
+              </div>
+              <p className="text-xs text-white/60 leading-relaxed">
+                Autonomous Student Ecosystem by VYOMRA — connecting learning, projects, and placements.
+              </p>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#C89B3C] mb-3">Platform</h4>
+              <ul className="space-y-2 text-xs">
+                <li><button type="button" onClick={() => scrollToSection('journey')} className="hover:text-white cursor-pointer">Five-Stage Journey</button></li>
+                <li><button type="button" onClick={() => scrollToSection('experiences')} className="hover:text-white cursor-pointer">Signature Experiences</button></li>
+                <li><button type="button" onClick={() => scrollToSection('ecosystem')} className="hover:text-white cursor-pointer">Complete Ecosystem</button></li>
               </ul>
             </div>
 
-            {/* Col 4: Explore */}
-            <div className="space-y-3">
-              <h5 className="text-xs font-black uppercase tracking-wider text-gray-400">Explore</h5>
-              <ul className="space-y-2 text-xs text-gray-300 font-medium">
-                <li><button onClick={() => handleAuth('student')} className="hover:text-white transition-colors cursor-pointer">For Students</button></li>
-                <li><button onClick={() => handleAuth('faculty')} className="hover:text-white transition-colors cursor-pointer">For Colleges</button></li>
-                <li><a href="https://tpo.lumixora.in" className="hover:text-amber-300 text-amber-200 transition-colors">TPO & Faculty Portal (tpo.lumixora.in)</a></li>
-                <li><button onClick={() => handleAuth('student')} className="hover:text-white transition-colors cursor-pointer">For Employers</button></li>
-                <li><button onClick={() => setShowAmbassadorModal(true)} className="hover:text-amber-400 transition-colors cursor-pointer text-amber-300">Campus Ambassador</button></li>
-                <li><button onClick={() => setShowTeamPortal(true)} className="hover:text-white transition-colors cursor-pointer">Our Team</button></li>
-                <li><a href="mailto:lumixora.team@gmail.com" className="hover:text-white transition-colors">Contact</a></li>
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#C89B3C] mb-3">Company</h4>
+              <ul className="space-y-2 text-xs">
+                <li><button type="button" onClick={() => setShowTeamPortal(true)} className="hover:text-white cursor-pointer">About Us</button></li>
+                <li><button type="button" onClick={() => setShowAmbassadorModal(true)} className="hover:text-white cursor-pointer">Careers &amp; Ambassadors</button></li>
+                <li><a href="/privacy.html" className="hover:text-white">Privacy Policy</a></li>
               </ul>
             </div>
 
-            {/* Col 5: Legal & College Access */}
-            <div className="space-y-3">
-              <h5 className="text-xs font-black uppercase tracking-wider text-gray-400">Institutional Access</h5>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                Add your engineering college or university workspace to Lumixora.
-              </p>
-              <a
-                href="mailto:lumixora.team@gmail.com?subject=College%20Partnership%20Inquiry%20-%20Lumixora"
-                className="inline-block text-xs font-bold text-[#08BFD0] hover:underline"
-              >
-                lumixora.team@gmail.com &rarr;
-              </a>
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#C89B3C] mb-3">Connect</h4>
+              <ul className="space-y-2 text-xs">
+                <li><a href="mailto:contact@lumixora.in" className="hover:text-white">contact@lumixora.in</a></li>
+                <li><button type="button" onClick={triggerStudentAuth} className="hover:text-white cursor-pointer">Student Login</button></li>
+                <li><button type="button" onClick={triggerTeamAuth} className="hover:text-white cursor-pointer">Institution / Team Login</button></li>
+              </ul>
             </div>
-
           </div>
 
-          <div className="pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-400 font-medium">
-            <p>LUMIXORA — A product of VYOMRA</p>
-            <p>© 2026 Lumixora. All rights reserved.</p>
+          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/50">
+            <span>© {new Date().getFullYear()} Lumixora by VYOMRA. All rights reserved.</span>
+            <span>Built for engineering students &amp; institutions.</span>
           </div>
-
         </div>
       </footer>
 
-      {/* Campus Ambassador Modal if URL hash trigger or button click */}
+      {/* Preserved Modals */}
       {showAmbassadorModal && (
         <CampusAmbassadorModal onClose={() => setShowAmbassadorModal(false)} />
       )}
-
-      {/* ── PLACEMENT GAP DIAGNOSTIC MODAL ── */}
-      <PlacementGapDiagnosticModal
-        isOpen={showDiagnosticModal}
-        onClose={() => setShowDiagnosticModal(false)}
-        onNavigate={(tab) => {
-          if (tab === 'papers') window.location.hash = '#previous-papers';
-          else if (tab === 'coding') window.location.hash = '#coding-practice';
-        }}
-      />
-
+      {showTeamPortal && (
+        <OurTeamPortal onClose={() => setShowTeamPortal(false)} />
+      )}
+      {showDiagnosticModal && (
+        <PlacementGapDiagnosticModal
+          onClose={() => setShowDiagnosticModal(false)}
+          onStartJourney={triggerStudentAuth}
+        />
+      )}
     </div>
   );
 }

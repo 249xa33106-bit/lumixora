@@ -12,7 +12,7 @@ import {
   Bot, Award, HelpCircle, BookOpen, CheckSquare, UserCheck, Rocket, FileText,
   Building2, Check, Plus, Layers, Trophy, CheckCircle2, TrendingUp, Download, 
   FileSpreadsheet, Activity, ChevronRight, Terminal, Star, Target, Code2, GitFork, Briefcase, Sliders,
-  MessageSquare, MessageCircle, PanelLeftClose, PanelLeftOpen
+  MessageSquare, MessageCircle, PanelLeftClose, PanelLeftOpen, Compass
 } from 'lucide-react';
 
 import { auth, db, storage } from '../config/firebase';
@@ -27,12 +27,13 @@ import { FRAMES, ALL_ACHIEVEMENTS, getPlacementTier } from '../services/gamifica
 import { DEFAULT_COLLEGES, resolveCollegeLogo, mergeCollegesWithDefaults } from '../data/collegesData';
 
 const QUICK_FEATURES = [
-  { id: 'dashboard', label: 'Omiverse Hub', icon: Home, highlight: true },
-  { id: 'coding-practice', label: 'Codeverse', icon: Code, highlight: true },
+  { id: 'dashboard', label: 'Today (Hub)', icon: Home, highlight: true },
+  { id: 'compass', label: 'Student OS', icon: Compass, highlight: true },
+  { id: 'coding-practice', label: 'Code Arena', icon: Code },
+  { id: 'ai-commander', label: 'Placement', icon: Briefcase },
   { id: 'learning-hub', label: 'Learnverse', icon: BookOpen },
   { id: 'previous-papers', label: 'Papers & Predictor', icon: FileText, highlight: true },
   { id: 'projects', label: 'Buildverse', icon: Rocket },
-  { id: 'ai-commander', label: 'Placement', icon: Briefcase },
   { id: 'resume', label: 'AI Resume PDF', icon: FileText },
   { id: 'test-portal', label: 'Tests Hub', icon: Award },
   { id: 'doubts', label: 'Doubt Solver', icon: HelpCircle },
@@ -192,8 +193,13 @@ export default function MainLayout({ children, activeTab, setActiveTab, user, on
         setShowGlobalSearch(prev => !prev);
       }
     };
+    const handleOpenSearchEvent = () => setShowGlobalSearch(true);
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('lumixora_open_search', handleOpenSearchEvent);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('lumixora_open_search', handleOpenSearchEvent);
+    };
   }, []);
 
   const handleSelectCampus = (campusId, campusName) => {

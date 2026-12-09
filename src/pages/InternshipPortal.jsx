@@ -190,8 +190,14 @@ export default function InternshipPortal({ user, setActiveTab, initialView = 'ov
   const handleStatusChange = async (appId, nextStatus) => {
     try {
       const updated = await updateApplicationStatus(appId, nextStatus);
+      if (nextStatus === 'accepted') {
+        const targetApp = applications.find(a => a.id === appId) || selectedApp || updated;
+        if (targetApp) {
+          await convertApplicationToIntern({ ...targetApp, id: appId });
+        }
+      }
       if (selectedApp && selectedApp.id === appId) {
-        setSelectedApp(updated);
+        setSelectedApp(updated || { ...selectedApp, status: nextStatus });
       }
       addToast({ message: `Applicant status updated to ${nextStatus.toUpperCase()}`, type: 'success' });
     } catch (e) {

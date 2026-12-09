@@ -8,12 +8,14 @@ import {
   Target, ClipboardList, ShoppingCart, MessageCircle, Map as MapIcon, 
   Activity, Power, Cpu, ShieldCheck, Rocket, Video, Search, Briefcase,
   Mic, Award, ChevronDown, ChevronRight, Brain, Flame, GitFork, Atom, Gift, Star, Pin,
-  Eye, EyeOff, Sliders, Radio, PanelLeftClose, PanelLeftOpen
+  Eye, EyeOff, Sliders, Radio, PanelLeftClose, PanelLeftOpen, Compass
 } from 'lucide-react';
-
 
 const TAB_TO_WORKSPACE = {
   'dashboard': 'academics',
+  'compass': 'academics',
+  'foundationverse': 'academics',
+  'skill-genome': 'career',
   'learning-hub': 'academics',
   'previous-papers': 'academics',
   'doubts': 'academics',
@@ -218,6 +220,7 @@ export default function Sidebar({ activeTab, setActiveTab, user, isOpen, onClose
       title: '🎓 Learning & Academics',
       items: [
         { id: 'dashboard', label: 'Omiverse Hub', icon: LayoutDashboard },
+        { id: 'compass', label: 'Lumixora Student OS', icon: Compass, badge: 'OS 🧭' },
         { id: 'mentor', label: 'Lumina AI Mentor', icon: Sparkles, badge: 'NEW ✨' },
         { id: 'learning-hub', label: 'Notes & Curriculum', icon: BookOpen },
         { id: 'previous-papers', label: 'Previous Papers & Predictor', icon: FileText, badge: 'ML 🧠' },

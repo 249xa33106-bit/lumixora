@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
-  Sparkles, Send, Bot, User, HelpCircle, CheckCircle2,
-  Lightbulb, ShieldAlert, Compass, MessageSquare
+  Sparkles, Send
 } from 'lucide-react';
 
 export default function NexusAiMentor({
@@ -17,6 +16,7 @@ export default function NexusAiMentor({
 
   const [inputPrompt, setInputPrompt] = useState('');
   const [isThinking, setIsThinking] = useState(false);
+  const sessionIdRef = useRef(`intern_mentor_${session?.id || session?.name || Date.now()}`);
 
   // Quick suggestion chips customized by department
   const SUGGESTION_PROMPTS = {
@@ -44,34 +44,93 @@ export default function NexusAiMentor({
 
   const chips = SUGGESTION_PROMPTS[activeRole?.id] || SUGGESTION_PROMPTS.software_testing;
 
-  const handleSendMessage = (textToSend) => {
-    const query = textToSend || inputPrompt;
-    if (!query.trim()) return;
+  const handleSendMessage = async (textToSend) => {
+    const query = (textToSend || inputPrompt).trim();
+    if (!query || isThinking) return;
 
     const userMsg = { role: 'user', text: query };
-    setMessages(prev => [...prev, userMsg]);
+    const updatedHistory = [...messages, userMsg];
+    setMessages(updatedHistory);
     setInputPrompt('');
     setIsThinking(true);
 
-    setTimeout(() => {
-      let reply = '';
-      const lower = query.toLowerCase();
+    const systemContext = [
+      `You are Lumina, the AI Internship Mentor at Lumixora (built by Vyomra).`,
+      `Official Company Facts: Lumixora's Founder & CEO is Shaik Sowban. Lumixora is an AI-powered Student OS, 3D Classroom, Coding Arena, and Placement Intelligence platform.`,
+      `Current Intern: ${session?.name || 'Scholar'} | Department: ${activeRole?.title || 'Engineering'}.`,
+      `Answer the intern's question directly, accurately, and concisely. If they ask about Lumixora, the Founder (Shaik Sowban), tasks, rubrics, software testing, research, marketing, or technical concepts, answer specifically without generic filler.`
+    ].join('\n');
 
-      if (lower.includes('s1') || lower.includes('severity') || lower.includes('bug')) {
-        reply = `For an S1-S4 Severity Classification:\n\n• **S1 (Blocker):** Total system failure with no workaround (e.g., student unable to log in, payment crash, data loss).\n• **S2 (Critical):** Core functional module broken with an awkward workaround (e.g., Code editor not executing Python, ML predictor timeout).\n• **S3 (Major):** Non-blocking functional glitch or noticeable rendering defect (e.g., broken layout on 375px mobile breakpoint).\n• **S4 (Minor / Cosmetic):** Typo, misaligned badge, slight color mismatch with brand guidelines.\n\nMake sure your audit report includes exact environment details (browser, OS, viewport) and clean reproduction steps!`;
-      } else if (lower.includes('moat') || lower.includes('competitor') || lower.includes('edtech')) {
-        reply = `When analyzing Lumixora's competitive moats, focus on three proprietary pillars:\n\n1. **Integrated Student OS vs Isolated Tools:** Competitors offer isolated coding or static MCQs; Lumixora synthesizes Notes, 3D Classrooms, AI Mock Interviews, and TPO verified databases into a unified graph.\n2. **Curriculum-Matched ML Predictors:** Instead of generic LeetCode problems, Lumixora maps real university past papers and company placement syllabi.\n3. **Real-time Voice & 3D Interactive Pedagogies:** SpeakVerse voice coach and 3D Lumina Classroom create engagement loops static video platforms cannot replicate.`;
-      } else if (lower.includes('hook') || lower.includes('marketing') || lower.includes('ambassador')) {
-        reply = `For high-converting campus hooks:\n\n• **The Fear-to-Clarity Hook:** "90% of students prepare for placements the wrong way. Here is the 3-step technical roadmap used by Tier-1 finalists."\n• **The Proof Hook:** "From 0 code submissions to clearing Amazon Technical Rounds: What real interviewers actually evaluate."\n\nEnsure your content always drives students toward a clear, low-friction action (e.g., checking their personalized Placement Readiness Score on Lumixora).`;
-      } else if (lower.includes('reel') || lower.includes('carousel') || lower.includes('video')) {
-        reply = `For a 60-second high-energy product reel:\n\n• **0–3s (The Hook):** Dynamic problem statement with kinetic typography and subtle glitch sound.\n• **4–20s (The Hero UI):** Smooth screen capture of the 3D Classroom or Code Arena with cursor glow.\n• **21–45s (Key Capabilities):** Fast cuts showing AI Doubt Solver, Placement Commander, and instant certificates.\n• **46–60s (Outro & CTA):** Lumixora emblem pulse with clear link in bio callout.\n\nKeep cuts under 2.5 seconds to maintain high viewer velocity!`;
-      } else {
-        reply = `That is an excellent direction to explore for your ${activeRole?.shortTitle} sprint. To maintain startup production rigor, I recommend:\n\n1. Ground your work in observable evidence (screenshots, metrics, user quotes, or runnable code).\n2. Structure your deliverable with an Executive Summary, Methodology, Execution Evidence, and Future Recommendations.\n3. Keep your Google Drive or GitHub repo public and well-organized for the Founder review desk.`;
+    let reply = '';
+
+    // 1. Try local FastAPI /lumina-api/ask (with live Gemini + session memory)
+    try {
+      const res = await fetch('/lumina-api/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session_id: sessionIdRef.current,
+          query: `${systemContext}\n\nIntern Question: ${query}`,
+          language: 'en'
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const plan = data?.lecturePlan;
+        if (plan) {
+          const stepsText = Array.isArray(plan.steps) && plan.steps.length > 0
+            ? `\n\n${plan.steps.join('\n')}`
+            : '';
+          reply = `${plan.spokenExplanation || ''}${stepsText}${plan.boxedConclusion ? `\n\n**Takeaway:** ${plan.boxedConclusion}` : ''}`.trim();
+        }
       }
+    } catch {
+      // Fallback to /api/ai-proxy
+    }
 
-      setMessages(prev => [...prev, { role: 'assistant', text: reply }]);
-      setIsThinking(false);
-    }, 850);
+    // 2. Try production Cloudflare Pages /api/ai-proxy
+    if (!reply) {
+      try {
+        const proxyRes = await fetch('/api/ai-proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: systemContext,
+            messages: updatedHistory.slice(-8).map(m => ({
+              role: m.role === 'assistant' ? 'assistant' : 'user',
+              content: m.text
+            })),
+            temperature: 0.4,
+            maxTokens: 900
+          })
+        });
+        if (proxyRes.ok) {
+          const proxyData = await proxyRes.json();
+          if (proxyData?.ok && proxyData?.content) {
+            reply = proxyData.content;
+          }
+        }
+      } catch {
+        // Fallback to direct factual knowledge
+      }
+    }
+
+    // 3. Accurate offline fallback only if both AI gateways are unreachable
+    if (!reply) {
+      const lower = query.toLowerCase();
+      if (lower.includes('founder') || lower.includes('ceo') || lower.includes('who created') || lower.includes('who built') || lower.includes('sowban')) {
+        reply = `**Shaik Sowban** is the Founder & CEO of **Lumixora** (Vyomra).\n\nAs an intern in the **${activeRole?.title || 'Engineering'}** department, your weekly deliverables are reviewed directly by the Founder review desk.`;
+      } else if (lower.includes('s1') || lower.includes('severity') || lower.includes('bug')) {
+        reply = `For an S1-S4 Severity Classification:\n\n• **S1 (Blocker):** Total system failure with no workaround (e.g., login failure, payment crash, data loss).\n• **S2 (Critical):** Core functional module broken with an awkward workaround.\n• **S3 (Major):** Non-blocking functional glitch or noticeable UI layout defect.\n• **S4 (Minor / Cosmetic):** Typo, misaligned badge, or slight color mismatch.`;
+      } else if (lower.includes('moat') || lower.includes('competitor') || lower.includes('edtech')) {
+        reply = `Lumixora's three proprietary pillars are:\n1. **Integrated Student OS** (Notes, 3D Classrooms, Coding Arena, Placement Commander).\n2. **Curriculum-Matched ML Predictors** mapped to university and company placement syllabi.\n3. **Real-Time Voice & 3D Interactive Pedagogy** (SpeakVerse & Lumina 3D Classroom).`;
+      } else {
+        reply = `I couldn't reach the live AI gateway right now, so here is a quick check: make sure the Lumina backend server is running, or try again in a moment so I can give you a full answer for **"${query}"**.`;
+      }
+    }
+
+    setMessages(prev => [...prev, { role: 'assistant', text: reply }]);
+    setIsThinking(false);
   };
 
   return (

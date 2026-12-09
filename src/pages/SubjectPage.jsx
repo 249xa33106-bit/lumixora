@@ -1,1567 +1,1264 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  ArrowLeft, BookOpen, Clock, Heart, Share2, FileText, CheckCircle2, 
-  ChevronRight, Sparkles, Code2, Download, Copy, Check, Eye, ExternalLink,
-  Layers, Lightbulb, Compass, Award, BookMarked, Laptop, HelpCircle, 
-  Sun, Moon, Type, Bookmark, ChevronLeft, CheckCircle, GitFork, 
-  CheckSquare, AlertCircle, RefreshCw, Bot, ChevronDown, Zap, 
-  HelpCircle as QuizIcon, Volume2, VolumeX, Printer, Calculator, FileCheck2,
-  Sliders, RotateCcw, Play, CheckCircle as CardDone, ArrowRight
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft, BookOpen, CheckCircle2, ChevronRight, ChevronLeft, Sparkles,
+  Download, Copy, Check, Eye, Layers, Compass, Sliders, Calculator, GitFork,
+  CheckSquare, Volume2, VolumeX, Printer, RefreshCw, Bookmark, BookmarkCheck,
+  Maximize2, Minimize2, Flag, Search, List, Shield, FlaskConical, StopCircle,
+  Zap, AlertCircle, RotateCcw, Lightbulb, FileCheck2, HelpCircle as QuizIcon, X, Bot, Upload
 } from 'lucide-react';
 import mermaid from 'mermaid';
-import katex from 'katex';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 import { W3SCHOOLS_SYLLABUS_CATALOG } from '../data/w3schoolsSyllabusCatalog';
+import { findVerifiedBenchmarkUnit } from '../data/iqtaBenchmarkUnit1';
 import AdvancedDocumentViewerModal from '../components/AdvancedDocumentViewerModal';
 import { useGamification } from '../context/GamificationContext';
-import { generateLearningHubNotes } from '../services/aiService';
 import { cleanSpeechText } from '../utils/teluguAudioEngine.js';
+import {
+  LEARNING_MODES,
+  generateStructuredUnitNotes,
+  smartFormatExtractedNotes,
+  verifyMathViaSymPy,
+} from '../services/academicNotesEngine';
+import {
+  loadAcademyUnitNote,
+  loadStudentAcademyState,
+  saveAcademyUnitNote,
+  saveStudentAcademyState,
+  submitAcademicErrorReport,
+} from '../services/resourceAcademyStore';
+import { exportAcademicNotesToPdf } from '../utils/academicPdfExporter';
+import AcademicMarkdownRenderer from '../components/academy/AcademicMarkdownRenderer';
+import NativePdfReader from '../components/academy/NativePdfReader';
+import ContextAiAssistant from '../components/academy/ContextAiAssistant';
+import FounderPublishingStudio from '../components/academy/FounderPublishingStudio';
+import PostNotesModal from '../components/academy/PostNotesModal';
+import { isFounderEmail } from '../utils/authSecurity';
 
-export default function SubjectPage({ subject, onBack, onNavigateBranchSem, user }) {
-  const { awardXP } = useGamification();
+export default function SubjectPage({
+  subject,
+  initialUnitId = null,
+  institution = 'GPREC (Autonomous)',
+  onBack,
+  onNavigateBranchSem,
+  onSwitchTab,
+  user,
+}) {
+  const { awardXP } = useGamification() || {};
+  const actorEmail = (user?.email || '').toLowerCase().trim();
+  const isFounder = user?.role === 'founder' || isFounderEmail(actorEmail);
+  const [postNotesOpen, setPostNotesOpen] = useState(false);
+
   const courseCode = subject.code ? subject.code.toUpperCase() : '';
   const [liveCatalog, setLiveCatalog] = useState(null);
 
   useEffect(() => {
     fetch('/w3schoolsSyllabusCatalog.json')
-      .then(res => res.json())
-      .then(data => {
-        if (data && data[courseCode]) {
-          setLiveCatalog(data[courseCode]);
-        }
+      .then((res) => res.json())
+      .then((data) => {
+        if (data && data[courseCode]) setLiveCatalog(data[courseCode]);
       })
       .catch(() => {});
   }, [courseCode]);
 
-  // Find rich W3Schools chapter data for this course with clean fallback
-  const catalogData = liveCatalog || W3SCHOOLS_SYLLABUS_CATALOG[courseCode] || {
-    code: courseCode,
-    title: subject.name,
-    isLab: false,
-    cos: subject.courseOutcomes || [],
-    textbooks: subject.textbooks || [],
-    references: subject.references || [],
-    units: (subject.syllabus || []).map((s, idx) => ({
-      id: `unit-${idx+1}`,
-      unitNumber: `Unit ${idx+1}`,
-      title: s.includes(':') ? s.split(':')[0] : `Unit ${idx+1}`,
-      topicTitle: s.includes(':') ? s.split(':')[1] : s,
-      summary: s,
-      sections: [
-        { title: `Core Concepts of Unit ${idx+1}`, content: `Detailed curriculum topics: ${s}` },
-        { title: 'High-Yield Formulae & Key Points', content: 'Comprehensive autonomous examination study notes and quick review definitions.' },
-        { title: 'Previous Year Exam Questions & Worked Examples', content: 'Standard 10-mark descriptive problems and 2-mark conceptual questions.' }
-      ]
-    }))
-  };
+  const catalogData = useMemo(() => {
+    return (
+      liveCatalog ||
+      W3SCHOOLS_SYLLABUS_CATALOG[courseCode] || {
+        code: courseCode,
+        title: subject.name,
+        isLab: (subject.name || '').toLowerCase().includes('lab'),
+        cos: subject.courseOutcomes || [],
+        textbooks: subject.textbooks || [],
+        references: subject.references || [],
+        units: (subject.syllabus && subject.syllabus.length > 0
+          ? subject.syllabus
+          : [`Unit I: Core Foundations of ${subject.name}`]
+        ).map((s, idx) => ({
+          id: `unit-${idx + 1}`,
+          unitNumber: `Unit ${idx + 1}`,
+          title: s.includes(':') ? s.split(':')[0].trim() : `Unit ${idx + 1}`,
+          topicTitle: s.includes(':') ? s.split(':').slice(1).join(':').trim() : s,
+          summary: s,
+          sections: [
+            { title: `Core Concepts of Unit ${idx + 1}`, content: `Syllabus topics: ${s}` },
+          ],
+        })),
+      }
+    );
+  }, [liveCatalog, courseCode, subject]);
 
   const units = catalogData.units || [];
-  const [selectedUnitIndex, setSelectedUnitIndex] = useState(0);
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [readerTheme, setReaderTheme] = useState('oled'); // 'oled' | 'paper' | 'sepia'
-  const [fontSize, setFontSize] = useState('medium'); // 'small' | 'medium' | 'large'
+  const [selectedUnitIndex, setSelectedUnitIndex] = useState(() => {
+    if (initialUnitId && units.length > 0) {
+      const idx = units.findIndex((u) => u.id === initialUnitId);
+      return idx >= 0 ? idx : 0;
+    }
+    return 0;
+  });
+
+  const activeUnit = units[selectedUnitIndex] || units[0] || {
+    id: 'unit-1',
+    unitNumber: 'Unit 1',
+    title: 'Unit 1',
+    topicTitle: subject.name,
+    summary: subject.description || '',
+    sections: [],
+  };
+
+  // Reading Experience State
+  const [readingView, setReadingView] = useState('smart'); // 'smart' | 'original' | 'enhanced'
+  const [learningMode, setLearningMode] = useState('detailed');
+  const [activeTool, setActiveTool] = useState('reader'); // 'reader' | 'visualizer' | 'flashcards' | 'cheatSheet' | 'solver' | 'visuals' | 'problems'
+  const [readerTheme, setReaderTheme] = useState('paper'); // 'paper' | 'oled' | 'sepia'
+  const [fontSize, setFontSize] = useState('medium');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [chapterDrawerOpen, setChapterDrawerOpen] = useState(false);
+  const [noteSearchQuery, setNoteSearchQuery] = useState('');
+  const [copiedNotes, setCopiedNotes] = useState(false);
+
+  // Persisted Unit Note Payload (from Supabase / IndexedDB / Benchmark)
+  const [unitNoteRecord, setUnitNoteRecord] = useState(null);
+  const [loadingNote, setLoadingNote] = useState(false);
+  const [streamingMd, setStreamingMd] = useState('');
+  const [genProgress, setGenProgress] = useState(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const abortGenRef = useRef(null);
+
+  // Student Continuity State
+  const [studentState, setStudentState] = useState(null);
+  const [completedUnits, setCompletedUnits] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`lumixora_unit_progress_${subject.id}`) || '{}');
+    } catch {
+      return {};
+    }
+  });
+
+  // Selection -> Context AI Assistant / Highlight / Error Report
+  const [selectedExcerpt, setSelectedExcerpt] = useState('');
+  const [selectionBarPos, setSelectionBarPos] = useState(null);
+  const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
+  const [founderStudioOpen, setFounderStudioOpen] = useState(false);
+
+  // Error Report Modal
+  const [errorModalOpen, setErrorModalOpen] = useState(false);
+  const [errorCategory, setErrorCategory] = useState('factual_or_math');
+  const [errorDescription, setErrorDescription] = useState('');
+  const [errorSubmittedMsg, setErrorSubmittedMsg] = useState('');
+
+  // Legacy PDF Modal (Fixed prop compatibility: viewingUrl)
   const [viewerOpen, setViewerOpen] = useState(false);
   const [viewingUrl, setViewingUrl] = useState('');
   const [viewingTitle, setViewingTitle] = useState('Academic Note');
-  const [activeTab, setActiveTab] = useState('notes'); // 'notes' | 'visualizer' | 'flashcards' | 'cheatSheet' | 'solver' | 'visuals' | 'problems' | 'aiNotes'
 
-  // Accordion state for Notion-style collapsible sections
-  const [expandedSections, setExpandedSections] = useState({ 0: true, 1: true });
-  // Revealed solutions for Brilliant-style active recall
-  const [revealedSolutions, setRevealedSolutions] = useState({});
-  // Quiz selection state
+  // Existing Tool States (Visualizer, Flashcards, Quiz, Solver, Flowcharts, Audio)
   const [quizAnswers, setQuizAnswers] = useState({});
-
-  // ── Flashcard Study Mode State ──
+  const [revealedSolutions, setRevealedSolutions] = useState({});
   const [flashcardIndex, setFlashcardIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
   const [cardStats, setCardStats] = useState({ known: 0, review: 0 });
-
-  // ── Interactive Visualizer Sandbox State ──
-  // Matrix Transformation Sandbox
   const [matrixA11, setMatrixA11] = useState(1.5);
   const [matrixA12, setMatrixA12] = useState(0.5);
   const [matrixA21, setMatrixA21] = useState(0.0);
   const [matrixA22, setMatrixA22] = useState(1.2);
   const [vectorX, setVectorX] = useState(1.0);
   const [vectorY, setVectorY] = useState(1.0);
-
-  // Calculus LMVT Sandbox
   const [lmvtA, setLmvtA] = useState(-1.5);
   const [lmvtB, setLmvtB] = useState(2.0);
-
-  // ── AI Voice Tutor State ──
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-
-  // ── AI Numerical Step-by-Step Solver State ──
   const [solverInput, setSolverInput] = useState('');
   const [solverResult, setSolverResult] = useState(null);
   const [isSolving, setIsSolving] = useState(false);
 
-  // AI Generated Notes state
-  const [aiNotesContent, setAiNotesContent] = useState({});
-  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
-
+  const readerContainerRef = useRef(null);
+  const printableBodyRef = useRef(null);
   const mermaidRef = useRef(null);
-  const readingPaneRef = useRef(null);
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
-  const [completedUnits, setCompletedUnits] = useState(() => {
-    try {
-      const savedProg = localStorage.getItem(`lumixora_unit_progress_${subject.id}`);
-      return savedProg ? JSON.parse(savedProg) : {};
-    } catch (_) {
-      return {};
-    }
-  });
-
-  const activeUnit = units[selectedUnitIndex] || units[0] || {
-    unitNumber: 'Unit 1',
-    title: 'Unit 1: Overview',
-    topicTitle: 'Core Syllabus',
-    summary: 'Detailed topics',
-    sections: []
-  };
-
-  const isCurrentUnitCompleted = !!completedUnits[activeUnit.id];
-
-  const toggleUnitComplete = (unitId) => {
-    const updated = { ...completedUnits, [unitId]: !completedUnits[unitId] };
-    setCompletedUnits(updated);
-    try {
-      localStorage.setItem(`lumixora_unit_progress_${subject.id}`, JSON.stringify(updated));
-    } catch (_) {}
-    if (!completedUnits[unitId] && awardXP) {
-      awardXP(25, 'Unit Study Milestone Completed! 🎯');
-    }
-  };
-
-  const toggleSection = (idx) => {
-    setExpandedSections(prev => ({ ...prev, [idx]: !prev[idx] }));
-  };
-
-  const toggleSolution = (pIdx) => {
-    setRevealedSolutions(prev => ({ ...prev, [pIdx]: !prev[pIdx] }));
-  };
-
-  const handleQuizSelect = (qIdx, optIdx, isCorrect) => {
-    setQuizAnswers(prev => ({ ...prev, [`${activeUnit.id}_${qIdx}`]: { selected: optIdx, isCorrect } }));
-    if (isCorrect && awardXP) {
-      awardXP(10, 'Concept Quiz Passed! ⭐');
-    }
-  };
-
-  // Flashcards Controls
-  const flashcards = activeUnit.flashcards || [
-    {
-      front: `What is the core theorem in ${activeUnit.topicTitle || activeUnit.title}?`,
-      back: `Follows rigorous autonomous curriculum specifications, boundary formulations, and analytical solutions.`
-    }
-  ];
-
-  const handleNextFlashcard = (knewIt) => {
-    if (knewIt) {
-      setCardStats(prev => ({ ...prev, known: prev.known + 1 }));
-      if (awardXP) awardXP(5, 'Flashcard Mastered! 🧠');
-    } else {
-      setCardStats(prev => ({ ...prev, review: prev.review + 1 }));
-    }
-    setIsFlipped(false);
-    setFlashcardIndex(prev => (prev + 1) % flashcards.length);
-  };
-
-  // Reset flashcard state on unit switch
+  // Load Student Continuity State
   useEffect(() => {
+    loadStudentAcademyState(user?.email).then((st) => {
+      setStudentState(st);
+      if (st?.preferred_learning_mode) setLearningMode(st.preferred_learning_mode);
+    });
+  }, [user?.email]);
+
+  // Load Published/Verified Unit Note (or Verified Benchmark Unit)
+  useEffect(() => {
+    let active = true;
+    async function fetchUnitContent() {
+      setLoadingNote(true);
+      setStreamingMd('');
+      const stored = await loadAcademyUnitNote(subject.id, activeUnit.id, isFounder);
+      if (!active) return;
+      if (stored) {
+        setUnitNoteRecord(stored);
+        if (stored.import_mode === 'preserve_original' && !stored.smart_markdown) {
+          setReadingView('original');
+        } else {
+          setReadingView('smart');
+        }
+      } else {
+        const benchmark = findVerifiedBenchmarkUnit(subject, activeUnit);
+        setUnitNoteRecord(benchmark);
+        setReadingView('smart');
+      }
+      setLoadingNote(false);
+    }
+    fetchUnitContent();
+    return () => {
+      active = false;
+    };
+  }, [subject, activeUnit.id, isFounder]);
+
+  // Save last reading unit automatically
+  useEffect(() => {
+    if (subject?.id && activeUnit?.id) {
+      saveStudentAcademyState(user?.email, {
+        last_subject_id: subject.id,
+        last_unit_id: activeUnit.id,
+      });
+    }
+  }, [subject?.id, activeUnit?.id, user?.email]);
+
+  // Stop narration when switching unit
+  useEffect(() => {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    setIsPlayingAudio(false);
     setFlashcardIndex(0);
     setIsFlipped(false);
   }, [activeUnit?.id]);
 
-  // Computed Matrix Vector Transformation
-  const transformedX = (matrixA11 * vectorX + matrixA12 * vectorY).toFixed(2);
-  const transformedY = (matrixA21 * vectorX + matrixA22 * vectorY).toFixed(2);
-  const matrixDet = (matrixA11 * matrixA22 - matrixA12 * matrixA21).toFixed(2);
-  const matrixTrace = (matrixA11 + matrixA22).toFixed(2);
-
-  // Computed LMVT Curve: f(x) = x^3 - 3x
-  const f_curve = (x) => Math.pow(x, 3) - 3 * x;
-  const f_prime = (x) => 3 * Math.pow(x, 2) - 3;
-  const fA = f_curve(lmvtA);
-  const fB = f_curve(lmvtB);
-  const secantSlope = lmvtB !== lmvtA ? (fB - fA) / (lmvtB - lmvtA) : 0;
-  // c satisfies 3c^2 - 3 = slope => c = sqrt((slope + 3)/3)
-  const c_sq = (secantSlope + 3) / 3;
-  const c_val = c_sq >= 0 ? Math.sqrt(c_sq).toFixed(2) : 'Complex';
-
-  // ── AI Voice Narration Engine ──
-  const toggleAudioNarration = () => {
-    if (isPlayingAudio) {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-      setIsPlayingAudio(false);
-      return;
-    }
-
-    if (!('speechSynthesis' in window)) {
-      alert("Text-to-speech audio narration is not supported in this browser.");
-      return;
-    }
-
-    window.speechSynthesis.cancel();
-    const narrationText = `Welcome to Lumixora Engineering Lecture. Today we are studying ${subject.name}, ${activeUnit.unitNumber}: ${activeUnit.topicTitle || activeUnit.title}. Key overview: ${cleanSpeechText(activeUnit.summary || '')}.`;
-    const utterance = new SpeechSynthesisUtterance(narrationText);
-    utterance.rate = 1.0;
-    utterance.pitch = 1.0;
-    utterance.onend = () => setIsPlayingAudio(false);
-    utterance.onerror = () => setIsPlayingAudio(false);
-
-    window.speechSynthesis.speak(utterance);
-    setIsPlayingAudio(true);
-  };
-
-  // Stop audio on chapter change
+  // Render Mermaid Flowchart in Tools -> Flowcharts
   useEffect(() => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    setIsPlayingAudio(false);
-  }, [activeUnit?.id]);
-
-  // ── AI Numerical Solver Simulation ──
-  const handleSolveNumerical = (e) => {
-    e.preventDefault();
-    if (!solverInput.trim()) return;
-
-    setIsSolving(true);
-    setTimeout(() => {
-      const query = solverInput.trim();
-      let steps = [];
-      let finalAns = '';
-      let tips = '';
-
-      if (query.toLowerCase().includes('rank') || query.includes('[') || query.toLowerCase().includes('matrix')) {
-        steps = [
-          "Step 1: Formulate the matrix coefficient representation from input values.",
-          "Step 2: Identify pivot element a₁₁ and apply elementary row operation R₂ ➔ R₂ - c*R₁.",
-          "Step 3: Eliminate lower triangular entries beneath pivots to establish Row Echelon Form.",
-          "Step 4: Count the total number of non-zero rows."
-        ];
-        finalAns = "Matrix Rank ρ(A) = 2 (determined by non-zero rows in echelon form).";
-        tips = "Examiner Tip: Never perform column operations on linear systems; maintain strict row invariance.";
-      } else if (query.toLowerCase().includes('eigen') || query.toLowerCase().includes('characteristic')) {
-        steps = [
-          "Step 1: Write characteristic equation det(A - λI) = 0.",
-          "Step 2: Expand characteristic polynomial: λ³ - (Trace)λ² + (Minors)λ - det(A) = 0.",
-          "Step 3: Solve polynomial roots to compute eigenvalues λ₁, λ₂, λ₃.",
-          "Step 4: Substitute each λ into (A - λI)X = 0 to extract orthogonal eigenvectors."
-        ];
-        finalAns = "Eigenvalues λ = 1, 4, 4 with mutually orthogonal eigenvectors.";
-        tips = "Check: Trace equals sum of eigenvalues; Determinant equals product of eigenvalues.";
-      } else {
-        steps = [
-          `Step 1: Identify given function and boundary constraints for: "${query}".`,
-          "Step 2: Apply primary analytical differentiation / integration governing equations.",
-          "Step 3: Substitute boundary conditions and simplify algebraic terms systematically."
-        ];
-        finalAns = "Verified analytical solution computed with standard engineering tolerance.";
-        tips = "Include units, schematic coordinate sketches, and formula expansions for full marks.";
-      }
-
-      setSolverResult({ steps, finalAns, tips });
-      setIsSolving(false);
-      if (awardXP) awardXP(15, 'Numerical Problem Solved! 🧮');
-    }, 600);
-  };
-
-  const handleOpenPdf = (title, url) => {
-    const currentUnitNum = selectedUnitIndex + 1;
-    const activeUnitNote = subject?.notes?.find(n => 
-      n.unit?.toLowerCase().includes(`unit ${currentUnitNum}`) || 
-      n.unit?.toLowerCase().includes(`unit${currentUnitNum}`) ||
-      n.title?.toLowerCase().includes(`unit ${currentUnitNum}`) ||
-      n.title?.toLowerCase().includes(`unit${currentUnitNum}`)
-    );
-    const defaultSubjectNote = subject?.notes?.[0];
-    const targetUrl = url || activeUnitNote?.fileUrl || defaultSubjectNote?.fileUrl || 'https://ykuyzkhhnltjccyzduap.supabase.co/storage/v1/object/public/academic_resources/contributions/1783536363296_Unit_5_Questions.pdf';
-    setViewingTitle(title || activeUnitNote?.title || `${subject.code} Course Notes & Exam Bank`);
-    setViewingUrl(targetUrl);
-    setViewerOpen(true);
-  };
-
-  // Render Mermaid diagrams whenever active unit, active tab, or theme changes
-  useEffect(() => {
-    if (activeUnit?.flowchart && activeTab === 'visuals') {
+    if (activeUnit?.flowchart && activeTool === 'visuals') {
       try {
         mermaid.initialize({
           startOnLoad: false,
           theme: readerTheme === 'paper' ? 'default' : readerTheme === 'sepia' ? 'neutral' : 'dark',
-          securityLevel: 'loose',
-          flowchart: {
-            useMaxWidth: true,
-            htmlLabels: false,
-            curve: 'basis'
-          }
+          securityLevel: 'strict',
+          flowchart: { useMaxWidth: true, htmlLabels: false, curve: 'basis' },
         });
-      } catch (_) {}
-      
-      const renderDiagram = async () => {
+      } catch {}
+      const timer = setTimeout(async () => {
         try {
           if (mermaidRef.current) {
             mermaidRef.current.innerHTML = '';
-            const id = `mm_${Math.random().toString(36).substring(2, 9)}`;
-            const { svg } = await mermaid.render(id, activeUnit.flowchart);
-            if (mermaidRef.current) {
-              mermaidRef.current.innerHTML = svg;
-            }
+            const { svg } = await mermaid.render(`mm_${Date.now()}`, activeUnit.flowchart);
+            if (mermaidRef.current) mermaidRef.current.innerHTML = svg;
           }
-        } catch (err) {
-          console.warn('Mermaid rendering error:', err);
-          if (mermaidRef.current) {
-            mermaidRef.current.innerHTML = `
-              <div class="text-xs text-gray-400 p-4 border border-white/10 rounded-xl bg-white/5 space-y-2">
-                <span class="font-bold text-teal-400 block">Engineering Pipeline Steps:</span>
-                <pre class="font-mono text-gray-300 text-[11px] whitespace-pre-wrap">${activeUnit.flowchart.replace(/graph TD/g, '').replace(/-->/g, ' ➔ ').replace(/["'\[\]\{\}]/g, '')}</pre>
-              </div>
-            `;
-          }
-        }
-      };
-
-      const timer = setTimeout(renderDiagram, 100);
+        } catch {}
+      }, 80);
       return () => clearTimeout(timer);
     }
-  }, [activeUnit?.id, activeUnit?.flowchart, activeTab, readerTheme]);
+  }, [activeUnit?.id, activeUnit?.flowchart, activeTool, readerTheme]);
 
-  // Handle AI Deep Generation
-  const handleGenerateAiNotes = async () => {
-    if (isGeneratingAi) return;
-    setIsGeneratingAi(true);
-    try {
-      const result = await generateLearningHubNotes(
-        `${subject.name} - ${activeUnit.unitNumber}: ${activeUnit.topicTitle || activeUnit.title}`,
-        activeUnit.summary || activeUnit.sections?.map(s => s.title).join(', ') || ''
-      );
-      setAiNotesContent(prev => ({ ...prev, [activeUnit.id]: result }));
-      setActiveTab('aiNotes');
-      if (awardXP) awardXP(15, 'AI Deep Study Note Generated!');
-    } catch (err) {
-      console.error('AI Note generation error:', err);
-    } finally {
-      setIsGeneratingAi(false);
-    }
-  };
-
-  // ── Client-Side High-Fidelity PDF Generation Engine ──
-  const handleExportPdf = async (customTitle) => {
-    if (isExportingPdf) return;
-    setIsExportingPdf(true);
-    try {
-      const pane = readingPaneRef.current || document.getElementById('study-guide-reading-pane');
-      if (!pane) {
-        window.print();
-        return;
-      }
-
-      const docTitle = customTitle || `${subject?.name || 'Subject'}_${activeUnit?.unitNumber || 'Chapter'}_Notes`;
-      const cleanFileName = docTitle.replace(/[^a-zA-Z0-9_-]/g, '_');
-
-      // Use html2canvas to capture the rendered study guide
-      const canvas = await html2canvas(pane, {
-        scale: 1.5,
-        useCORS: true,
-        backgroundColor: readerTheme === 'paper' ? '#ffffff' : (readerTheme === 'sepia' ? '#fbf7ee' : '#0e121a'),
-        logging: false,
-        windowWidth: pane.scrollWidth || 900,
-        scrollX: 0,
-        scrollY: 0,
-        ignoreElements: (element) => {
-          return (
-            element.classList?.contains('no-print') ||
-            element.classList?.contains('print:hidden')
-          );
-        }
+  // Construct Fallback Markdown from catalog sections if no custom/benchmark markdown exists yet
+  const fallbackCatalogMarkdown = useMemo(() => {
+    if (!activeUnit) return '';
+    const lines = [
+      `# ${activeUnit.unitNumber}: ${activeUnit.topicTitle || activeUnit.title}`,
+      '',
+      `> **Official Syllabus Topics:** ${activeUnit.summary || subject.description || 'Core Curriculum'}`,
+      '',
+      '---',
+      '',
+    ];
+    if (activeUnit.formulaRibbon?.length) {
+      lines.push('## Key Formulas & Rules', '', '| Formula | Name | Exam Note |', '| :--- | :--- | :--- |');
+      activeUnit.formulaRibbon.forEach((f) => {
+        lines.push(`| $${f.formula}$ | **${f.name}** | ${f.note || ''} |`);
       });
+      lines.push('', '---', '');
+    }
+    (activeUnit.sections || []).forEach((sec, idx) => {
+      lines.push(`## ${idx + 1}. ${sec.title}`, '', sec.content || '', '');
+    });
+    if (activeUnit.sampleCode) {
+      lines.push('## Interactive Verification Code', '', '```python', activeUnit.sampleCode, '```', '');
+    }
+    return lines.join('\n');
+  }, [activeUnit, subject.description]);
 
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      const pdfPageWidth = pdf.internal.pageSize.getWidth();
-      const pdfPageHeight = pdf.internal.pageSize.getHeight();
+  // Active Markdown displayed in continuous reader
+  const displayedMarkdown = useMemo(() => {
+    if (streamingMd) return streamingMd;
+    if (readingView === 'enhanced') {
+      const variant = unitNoteRecord?.mode_variants_json?.[learningMode];
+      if (variant) return variant;
+      if (unitNoteRecord?.ai_enhanced_markdown) return unitNoteRecord.ai_enhanced_markdown;
+    }
+    if (unitNoteRecord?.smart_markdown) return unitNoteRecord.smart_markdown;
+    return fallbackCatalogMarkdown;
+  }, [streamingMd, readingView, learningMode, unitNoteRecord, fallbackCatalogMarkdown]);
 
-      const scaleFactor = pdfPageWidth / canvas.width;
-      const canvasPageHeight = Math.floor(pdfPageHeight / scaleFactor);
-      const totalPages = Math.ceil(canvas.height / canvasPageHeight);
+  // Extract headings from displayed markdown for Collapsible Chapter/Topic Index
+  const tableOfContents = useMemo(() => {
+    const out = [];
+    const lines = (displayedMarkdown || '').split('\n');
+    for (const ln of lines) {
+      const m = ln.match(/^(#{1,3})\s+(.+)$/);
+      if (m) {
+        const text = m[2].replace(/[*`$]/g, '').trim();
+        const id = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        out.push({ level: m[1].length, text, id });
+      }
+    }
+    return out;
+  }, [displayedMarkdown]);
 
-      for (let i = 0; i < totalPages; i++) {
-        if (i > 0) pdf.addPage();
+  // Filtered Markdown when student searches inside notes
+  const searchMatchedSections = useMemo(() => {
+    const q = noteSearchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return tableOfContents.filter((h) => h.text.toLowerCase().includes(q));
+  }, [noteSearchQuery, tableOfContents]);
 
-        const pageCanvas = document.createElement('canvas');
-        pageCanvas.width = canvas.width;
-        pageCanvas.height = Math.min(canvasPageHeight, canvas.height - i * canvasPageHeight);
+  // Generate AI Unit Notes (Topic-by-topic with SSE streaming — never overwrites verified original!)
+  const handleGenerateUnitNotes = async (targetMode = learningMode) => {
+    if (isGenerating) return;
+    setIsGenerating(true);
+    setStreamingMd('');
+    setActiveTool('reader');
+    abortGenRef.current = new AbortController();
 
-        const ctx = pageCanvas.getContext('2d');
-        ctx.fillStyle = readerTheme === 'paper' ? '#ffffff' : (readerTheme === 'sepia' ? '#fbf7ee' : '#0e121a');
-        ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-
-        ctx.drawImage(
-          canvas,
-          0, i * canvasPageHeight,
-          canvas.width, pageCanvas.height,
-          0, 0,
-          pageCanvas.width, pageCanvas.height
-        );
-
-        const pageImgData = pageCanvas.toDataURL('image/jpeg', 0.95);
-        const imgHeight = pageCanvas.height * scaleFactor;
-        pdf.addImage(pageImgData, 'JPEG', 0, 0, pdfPageWidth, imgHeight);
+    try {
+      let resultMd = '';
+      if (unitNoteRecord?.smart_markdown && targetMode !== 'detailed') {
+        // Generate or enhance mode variant on top of verified source notes cleanly
+        setGenProgress({ currentIndex: 1, totalSteps: 1, topicTitle: `Adapting verified notes to ${targetMode} mode...` });
+        resultMd = await smartFormatExtractedNotes({
+          extractedMarkdown: unitNoteRecord.smart_markdown,
+          extractedImages: unitNoteRecord.extracted_images_json || [],
+          subject,
+          unitTitle: `${activeUnit.unitNumber}: ${activeUnit.topicTitle || activeUnit.title}`,
+          mode: 'ai_enhanced',
+          onToken: (partial) => setStreamingMd(partial),
+          signal: abortGenRef.current.signal,
+        });
+      } else {
+        resultMd = await generateStructuredUnitNotes({
+          institution,
+          scheme: subject.scheme || 'Scheme-2026',
+          branch: subject.branch || 'CSE',
+          semester: subject.semester || 'Sem 1',
+          subject,
+          unit: activeUnit,
+          learningMode: targetMode,
+          onTopicProgress: (p) => setGenProgress(p),
+          onStreamUpdate: (partial) => setStreamingMd(partial),
+          signal: abortGenRef.current.signal,
+        });
       }
 
-      pdf.save(`${cleanFileName}.pdf`);
-      if (awardXP) awardXP(10, 'Study Notes Downloaded! 📥');
+      if (resultMd && !abortGenRef.current.signal.aborted) {
+        const baseRecord = unitNoteRecord || {
+          institution,
+          scheme: subject.scheme || 'Scheme-2026',
+          branch: subject.branch || 'CSE',
+          semester: subject.semester || 'Sem 1',
+          subject_id: subject.id,
+          subject_code: subject.code || 'SUB',
+          subject_name: subject.name,
+          unit_id: activeUnit.id,
+          unit_number: activeUnit.unitNumber,
+          unit_title: activeUnit.topicTitle || activeUnit.title,
+          official_syllabus: activeUnit.summary || '',
+          source_type: 'ai_generated',
+          status: isFounder ? 'published' : 'draft',
+        };
+        const updatedRecord = {
+          ...baseRecord,
+          smart_markdown: baseRecord.smart_markdown || resultMd,
+          ai_enhanced_markdown: targetMode === 'detailed' && !baseRecord.smart_markdown ? baseRecord.ai_enhanced_markdown || '' : resultMd,
+          mode_variants_json: {
+            ...(baseRecord.mode_variants_json || {}),
+            [targetMode]: resultMd,
+          },
+        };
+        setUnitNoteRecord(updatedRecord);
+        setReadingView(targetMode === 'detailed' && !baseRecord.smart_markdown ? 'smart' : 'enhanced');
+        setStreamingMd('');
+        await saveAcademyUnitNote(updatedRecord, user?.email || 'scholar@lumixora.in', user?.role || 'user', `Generated ${targetMode} notes`);
+        awardXP?.(15, 'Comprehensive Unit Notes Generated!');
+      }
     } catch (err) {
-      console.error('PDF export error:', err);
-      window.print();
+      if (err?.name !== 'AbortError') {
+        console.error('AI generation error:', err);
+      }
     } finally {
-      setIsExportingPdf(false);
+      setIsGenerating(false);
+      setGenProgress(null);
     }
   };
 
-  // Font size classes
-  const fontClasses = {
-    small: 'text-xs leading-relaxed',
-    medium: 'text-sm leading-relaxed',
-    large: 'text-base leading-relaxed'
-  }[fontSize];
+  // Text selection listener for floating Context AI Assistant & Highlights
+  const handleReaderMouseUp = () => {
+    const sel = window.getSelection?.();
+    const txt = sel?.toString().trim() || '';
+    if (txt.length >= 6 && txt.length <= 2000) {
+      setSelectedExcerpt(txt);
+      try {
+        const rect = sel.getRangeAt(0).getBoundingClientRect();
+        setSelectionBarPos({
+          top: Math.max(64, rect.top - 48),
+          left: Math.min(window.innerWidth - 320, Math.max(16, rect.left)),
+        });
+      } catch {
+        setSelectionBarPos(null);
+      }
+    } else {
+      setSelectionBarPos(null);
+    }
+  };
 
-  // Reader theme styles
-  const themeClasses = {
-    oled: {
-      bg: 'bg-[#0e121a]',
-      panel: 'bg-[#141923] border-white/10 text-gray-200',
-      innerPanel: 'bg-[#0a0d13] border-white/5',
-      heading: 'text-white',
-      muted: 'text-gray-400',
-      activeItem: 'bg-teal-500/15 border-teal-500/40 text-teal-300',
-      formulaText: 'text-teal-300',
-      formulaMuted: 'text-gray-400',
-      ribbonHeader: 'text-teal-400',
-      tabInactive: 'text-gray-300 hover:text-white bg-white/5 hover:bg-white/10'
-    },
+  // Bookmark & Highlight Actions
+  const isBookmarked = Boolean(
+    (studentState?.bookmarks_json || []).some((b) => b.subjectId === subject.id && b.unitId === activeUnit.id)
+  );
+
+  const handleToggleBookmark = async () => {
+    const existing = studentState?.bookmarks_json || [];
+    const next = isBookmarked
+      ? existing.filter((b) => !(b.subjectId === subject.id && b.unitId === activeUnit.id))
+      : [
+          {
+            subjectId: subject.id,
+            subjectCode: subject.code,
+            unitId: activeUnit.id,
+            unitTitle: activeUnit.topicTitle || activeUnit.title,
+            savedAt: new Date().toISOString(),
+          },
+          ...existing,
+        ];
+    const updated = await saveStudentAcademyState(user?.email, { bookmarks_json: next });
+    setStudentState(updated);
+  };
+
+  const handleSaveHighlight = async () => {
+    if (!selectedExcerpt) return;
+    const key = `${subject.id}::${activeUnit.id}`;
+    const currentList = studentState?.highlights_json?.[key] || [];
+    const nextMap = {
+      ...(studentState?.highlights_json || {}),
+      [key]: [{ text: selectedExcerpt, savedAt: new Date().toISOString() }, ...currentList].slice(0, 30),
+    };
+    const updated = await saveStudentAcademyState(user?.email, { highlights_json: nextMap });
+    setStudentState(updated);
+    setSelectionBarPos(null);
+  };
+
+  const toggleUnitComplete = async (unitId) => {
+    const updated = { ...completedUnits, [unitId]: !completedUnits[unitId] };
+    setCompletedUnits(updated);
+    try {
+      localStorage.setItem(`lumixora_unit_progress_${subject.id}`, JSON.stringify(updated));
+    } catch {}
+    await saveStudentAcademyState(user?.email, {
+      completed_units_json: { ...(studentState?.completed_units_json || {}), [`${subject.id}::${unitId}`]: updated[unitId] },
+    });
+    if (!completedUnits[unitId]) awardXP?.(25, 'Unit Study Milestone Completed!');
+  };
+
+  const toggleAudioNarration = () => {
+    if (isPlayingAudio) {
+      window.speechSynthesis?.cancel();
+      setIsPlayingAudio(false);
+      return;
+    }
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const narrationText = `${subject.name}, ${activeUnit.unitNumber}: ${activeUnit.topicTitle || activeUnit.title}. ${cleanSpeechText(displayedMarkdown.slice(0, 1200))}`;
+    const u = new SpeechSynthesisUtterance(narrationText);
+    u.onend = () => setIsPlayingAudio(false);
+    u.onerror = () => setIsPlayingAudio(false);
+    window.speechSynthesis.speak(u);
+    setIsPlayingAudio(true);
+  };
+
+  const toggleFullscreen = () => {
+    if (!readerContainerRef.current) return;
+    if (!document.fullscreenElement) {
+      readerContainerRef.current.requestFullscreen?.().catch(() => {});
+      setIsFullscreen(true);
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+      setIsFullscreen(false);
+    }
+  };
+
+  // Real SymPy Numerical Solver
+  const handleSolveNumerical = async (e) => {
+    e.preventDefault();
+    const query = solverInput.trim();
+    if (!query) return;
+    setIsSolving(true);
+    try {
+      const symRes = await verifyMathViaSymPy({ expression: query });
+      if (symRes?.ok && (symRes.steps || symRes.boxedAnswer || symRes.boxedConclusion)) {
+        setSolverResult({
+          verified: true,
+          steps: symRes.steps || [`Symbolic Expression: ${symRes.formula || query}`, `Simplified: ${symRes.simplified || ''}`],
+          finalAns: symRes.boxedConclusion || symRes.boxedAnswer,
+          tips: 'Verified deterministically using SymPy symbolic algebra engine.',
+        });
+      } else {
+        setSolverResult({
+          verified: false,
+          steps: [
+            `1. Governing relation & boundary assumptions extracted for: "${query}".`,
+            `2. Apply standard symbolic or physical conservation law with consistent SI units.`,
+            `3. Check local Python server (/lumina-api/notes/verify-math) or use AI Context Solver for natural-language derivations.`,
+          ],
+          finalAns: 'Run expression syntax (e.g. "solve x^2 - 5*x + 6 = 0" or "d/dx [x^3 - 3*x]") for SymPy exact verification.',
+          tips: 'Include explicit operators (*, ^) for exact symbolic checking.',
+        });
+      }
+      awardXP?.(15, 'Numerical Verification Complete!');
+    } finally {
+      setIsSolving(false);
+    }
+  };
+
+  const handleOpenPdfModal = (title, url) => {
+    const unitNum = selectedUnitIndex + 1;
+    const matchNote = subject?.notes?.find(
+      (n) =>
+        n.unit?.toLowerCase().includes(`unit ${unitNum}`) ||
+        n.title?.toLowerCase().includes(`unit ${unitNum}`)
+    );
+    const targetUrl = url || unitNoteRecord?.original_document_url || matchNote?.fileUrl || subject?.notes?.[0]?.fileUrl || '';
+    if (!targetUrl) return;
+    setViewingTitle(title || matchNote?.title || `${subject.code} Course Notes`);
+    setViewingUrl(targetUrl);
+    setViewerOpen(true);
+  };
+
+  const handleSubmitErrorReport = async (e) => {
+    e.preventDefault();
+    if (!errorDescription.trim()) return;
+    await submitAcademicErrorReport({
+      subjectId: subject.id,
+      subjectName: subject.name,
+      unitId: activeUnit.id,
+      unitTitle: `${activeUnit.unitNumber}: ${activeUnit.topicTitle || activeUnit.title}`,
+      quotedExcerpt: selectedExcerpt,
+      issueCategory: errorCategory,
+      description: errorDescription,
+      reporterEmail: user?.email,
+      reporterName: user?.name || user?.displayName,
+    });
+    setErrorSubmittedMsg('Submitted to Founder Academic Review queue. Thank you!');
+    setErrorDescription('');
+    setTimeout(() => {
+      setErrorSubmittedMsg('');
+      setErrorModalOpen(false);
+    }, 1500);
+  };
+
+  // True Editorial Themes (Clean Paper, Midnight OLED, Warm Book)
+  const themeStyles = {
     paper: {
-      bg: 'bg-[#f8fafc]',
-      panel: 'bg-white border-slate-200 text-slate-800 shadow-lg',
-      innerPanel: 'bg-slate-50 border-slate-200',
-      heading: 'text-slate-900',
-      muted: 'text-slate-500',
-      activeItem: 'bg-teal-50 border-teal-500 text-teal-800 font-bold',
-      formulaText: 'text-teal-700 font-extrabold',
-      formulaMuted: 'text-slate-600',
-      ribbonHeader: 'text-teal-800',
-      tabInactive: 'text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200'
+      outer: 'bg-[#ffffff] text-slate-900 border-slate-200',
+      chrome: 'bg-slate-50 border-slate-200 text-slate-800',
+      subtle: 'text-slate-500',
+      btn: 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700',
+      activePill: 'bg-slate-900 text-white',
+    },
+    oled: {
+      outer: 'bg-[#0a0d13] text-[#e5e7eb] border-white/10',
+      chrome: 'bg-[#0f1520] border-white/10 text-gray-200',
+      subtle: 'text-gray-400',
+      btn: 'bg-white/5 hover:bg-white/10 border-white/10 text-gray-300',
+      activePill: 'bg-teal-500 text-black font-bold',
     },
     sepia: {
-      bg: 'bg-[#fbf7ee]',
-      panel: 'bg-[#f4ecd8] border-[#e2d6b5] text-[#2b1f11] shadow-md',
-      innerPanel: 'bg-[#ebe0c5] border-[#d8c89f]',
-      heading: 'text-[#2b1f11]',
-      muted: 'text-[#705c43]',
-      activeItem: 'bg-[#e2ce9d] border-[#9d7d42] text-[#2b1f11] font-bold',
-      formulaText: 'text-teal-800 font-extrabold',
-      formulaMuted: 'text-[#5a462d]',
-      ribbonHeader: 'text-teal-900',
-      tabInactive: 'text-[#5a462d] hover:text-[#2b1f11] bg-black/5 hover:bg-black/10'
-    }
+      outer: 'bg-[#fbf7ee] text-[#2b1f11] border-[#e2d6b5]',
+      chrome: 'bg-[#f4ecd8] border-[#d8c89f] text-[#2b1f11]',
+      subtle: 'text-[#705c43]',
+      btn: 'bg-[#efe4c8] hover:bg-[#e5d6b0] border-[#d8c89f] text-[#2b1f11]',
+      activePill: 'bg-[#433422] text-[#fbf7ee]',
+    },
   }[readerTheme];
 
+  const formulaSheetRows = unitNoteRecord?.formula_sheet_json?.length
+    ? unitNoteRecord.formula_sheet_json
+    : (activeUnit.formulaRibbon || []).map((f) => ({ name: f.name, latex: f.formula, note: f.note }));
+
+  const examBank = unitNoteRecord?.exam_bank_json || {};
+  const highlightsForUnit = studentState?.highlights_json?.[`${subject.id}::${activeUnit.id}`] || [];
+
+  // Sandbox computations preserved
+  const transformedX = (matrixA11 * vectorX + matrixA12 * vectorY).toFixed(2);
+  const transformedY = (matrixA21 * vectorX + matrixA22 * vectorY).toFixed(2);
+  const matrixDet = (matrixA11 * matrixA22 - matrixA12 * matrixA21).toFixed(2);
+  const matrixTrace = (matrixA11 + matrixA22).toFixed(2);
+  const f_curve = (x) => Math.pow(x, 3) - 3 * x;
+  const fA = f_curve(lmvtA);
+  const fB = f_curve(lmvtB);
+  const secantSlope = lmvtB !== lmvtA ? (fB - fA) / (lmvtB - lmvtA) : 0;
+  const c_sq = (secantSlope + 3) / 3;
+  const c_val = c_sq >= 0 ? Math.sqrt(c_sq).toFixed(2) : 'Complex';
+  const flashcards = activeUnit.flashcards || [
+    { front: `Core principle of ${activeUnit.topicTitle || activeUnit.title}?`, back: activeUnit.summary || 'Refer to verified definitions and equations in Smart Notes.' },
+  ];
+
   return (
-    <div className={`space-y-6 pb-24 animate-fade-in transition-colors duration-300 max-w-7xl mx-auto`}>
-      
-      {/* Top Header & Breadcrumbs Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4 print:hidden">
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={onBack}
-            className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-all hover:scale-105 shadow-sm"
-            title="Back to All Subjects"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <div className="flex items-center gap-1.5 text-xs text-gray-400 flex-wrap">
-              <button 
-                onClick={onBack}
-                className="hover:text-white transition-colors cursor-pointer"
-              >
-                Learning Hub
-              </button>
-              <ChevronRight className="w-3 h-3 text-gray-600" />
-              <button 
-                onClick={() => onNavigateBranchSem ? onNavigateBranchSem(subject.branch, null) : onBack()}
-                className="hover:text-brand-teal text-gray-300 font-bold transition-colors cursor-pointer hover:underline"
-              >
-                {subject.branch}
-              </button>
-              <ChevronRight className="w-3 h-3 text-gray-600" />
-              <button 
-                onClick={() => onNavigateBranchSem ? onNavigateBranchSem(subject.branch, subject.semester) : onBack()}
-                className="text-brand-teal font-extrabold hover:underline cursor-pointer"
-              >
-                {subject.semester}
-              </button>
+    <div ref={readerContainerRef} className={`pb-20 animate-fade-in ${isFullscreen ? 'overflow-y-auto p-6 bg-[#070a10]' : ''}`}>
+      {/* Minimal Editorial Top Header */}
+      <div className="max-w-[960px] mx-auto mb-5 flex flex-col gap-3 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onBack}
+              className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-300 hover:text-white cursor-pointer shrink-0"
+              title="Back to Curriculum Explorer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[11px] text-gray-400 flex-wrap">
+                <button type="button" onClick={onBack} className="hover:text-white cursor-pointer">Resource Academy</button>
+                <ChevronRight className="w-3 h-3" />
+                <button type="button" onClick={() => onNavigateBranchSem?.(subject.branch, subject.semester)} className="hover:text-teal-300 cursor-pointer">
+                  {subject.branch} · {subject.semester}
+                </button>
+                <ChevronRight className="w-3 h-3" />
+                <span className="text-teal-400 font-semibold">{subject.code}</span>
+              </div>
+              <h1 className="text-lg sm:text-xl font-extrabold text-white truncate">{subject.name}</h1>
             </div>
-            <h1 className="text-xl md:text-2xl font-black text-white flex items-center gap-2 mt-1">
-              <span>{subject.name}</span>
-              <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-teal-500/20 text-teal-300 border border-teal-500/30">
-                {subject.code}
-              </span>
-            </h1>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {onSwitchTab && (
+              <button
+                type="button"
+                onClick={() => onSwitchTab('simulations')}
+                className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-gray-200 flex items-center gap-1.5 cursor-pointer"
+                title="Open Interactive STEM Labs"
+              >
+                <FlaskConical className="w-3.5 h-3.5 text-teal-400" />
+                <span className="hidden sm:inline">Interactive Labs</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPostNotesOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5 text-teal-400" />
+              <span>Post / Drive Link</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAiAssistantOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-black text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI Professor</span>
+            </button>
+            {isFounder && (
+              <button
+                type="button"
+                onClick={() => setFounderStudioOpen((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                  founderStudioOpen ? 'bg-amber-400 text-black border-amber-300' : 'bg-white/5 border-white/15 text-gray-200'
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>{founderStudioOpen ? 'Close Studio' : 'Founder Studio'}</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Reader Customization Toolbar (Themes, Audio, Print, AI Generate) */}
-        <div className="flex items-center gap-2 flex-wrap print:hidden">
-          
-          {/* AI Audio Voice Tutor */}
-          <button
-            onClick={toggleAudioNarration}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm ${
-              isPlayingAudio 
-                ? 'bg-rose-500 text-white animate-pulse' 
-                : 'bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300'
-            }`}
-            title="Listen to conversational Audio Lecture"
-          >
-            {isPlayingAudio ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-teal-400" />}
-            <span>{isPlayingAudio ? 'Stop Voice' : 'Audio Tutor'}</span>
-          </button>
+        {/* Founder Publishing Studio (Inline when toggled by Founder) */}
+        {founderStudioOpen && isFounder && (
+          <FounderPublishingStudio
+            user={user}
+            subject={subject}
+            unit={activeUnit}
+            currentNoteRecord={unitNoteRecord}
+            onNoteSaved={(saved) => setUnitNoteRecord(saved)}
+            onClose={() => setFounderStudioOpen(false)}
+          />
+        )}
 
-          {/* AI Generator Button */}
-          <button
-            onClick={handleGenerateAiNotes}
-            disabled={isGeneratingAi}
-            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-600 hover:from-teal-400 hover:to-emerald-500 text-black text-xs font-black flex items-center gap-1.5 transition-all shadow-md shadow-teal-500/20 active:scale-95 disabled:opacity-50"
-            title="Use AI to generate exhaustive chapter notes with formulas and examples"
-          >
-            {isGeneratingAi ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Bot className="w-3.5 h-3.5" />
-            )}
-            <span className="hidden sm:inline">{isGeneratingAi ? 'Synthesizing...' : 'AI In-Depth Notes'}</span>
-          </button>
+        {/* Primary Document Container (960px Optimal Editorial Width) */}
+        <div className={`rounded-2xl border shadow-xl overflow-hidden transition-colors ${themeStyles.outer}`}>
+          {/* Minimal Reading Toolbar */}
+          <div className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${themeStyles.chrome}`}>
+            {/* Left: Collapsible Chapter Index + 3 Primary Reading Modes */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setChapterDrawerOpen(true)}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${themeStyles.btn}`}
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>Chapters ({selectedUnitIndex + 1}/{units.length})</span>
+              </button>
 
-          {/* Theme Switcher */}
-          <div className="flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
-            <button
-              onClick={() => setReaderTheme('oled')}
-              className={`px-2 py-1 rounded-lg text-xs font-bold transition-all ${readerTheme === 'oled' ? 'bg-black text-teal-400 shadow' : 'text-gray-400 hover:text-white'}`}
-              title="Midnight Dark"
-            >
-              🌙
-            </button>
-            <button
-              onClick={() => setReaderTheme('paper')}
-              className={`px-2 py-1 rounded-lg text-xs font-bold transition-all ${readerTheme === 'paper' ? 'bg-white text-slate-900 shadow' : 'text-gray-400 hover:text-white'}`}
-              title="Clean Paper Light"
-            >
-              📄
-            </button>
-            <button
-              onClick={() => setReaderTheme('sepia')}
-              className={`px-2 py-1 rounded-lg text-xs font-bold transition-all ${readerTheme === 'sepia' ? 'bg-[#f4ecd8] text-[#433422] shadow' : 'text-gray-400 hover:text-white'}`}
-              title="Warm Book Sepia"
-            >
-              📖
-            </button>
-          </div>
+              <div className="h-4 w-px bg-current opacity-15 mx-0.5" />
 
-          {/* Download PDF (Direct Client-Side Multi-Page Export) */}
-          <button 
-            onClick={() => handleExportPdf()}
-            disabled={isExportingPdf}
-            className="px-3 py-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-black text-xs font-black flex items-center gap-1.5 transition-all shadow-md shadow-teal-500/20 disabled:opacity-50 cursor-pointer"
-            title="Download Study Notes as PDF file"
-          >
-            {isExportingPdf ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Download className="w-3.5 h-3.5" />
-            )}
-            <span className="font-extrabold">{isExportingPdf ? 'Generating...' : 'Download PDF'}</span>
-          </button>
-
-          {/* Print Clean Study Guide */}
-          <button 
-            onClick={() => window.print()}
-            className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-            title="Print or Save Study Guide via System Dialog"
-          >
-            <Printer className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="hidden sm:inline">Print</span>
-          </button>
-
-          {/* Open Full PDF / PYQs */}
-          <button 
-            onClick={() => handleOpenPdf(`${subject.name} Unit ${selectedUnitIndex + 1} Notes & Exam Bank`, '')}
-            className="px-3 py-1.5 rounded-xl bg-teal-500/10 hover:bg-teal-500/20 border border-teal-500/30 text-teal-300 text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-            title="Open Unit Notes & Model Papers in PDF Reader"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-brand-teal" />
-            <span className="hidden sm:inline">Unit {selectedUnitIndex + 1} Notes & Papers</span>
-            <span className="sm:hidden">Notes PDF</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Main Two-Column W3Schools Reading Interface */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        
-        {/* Left Sticky Chapter Navigator */}
-        <div className="lg:col-span-4 xl:col-span-3 space-y-3 sticky top-4 print:hidden">
-          <div className={`${themeClasses.panel} rounded-2xl p-4 shadow-xl border`}>
-            <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-3">
-              <span className="text-xs font-black uppercase tracking-wider flex items-center gap-2">
-                <Layers className="w-3.5 h-3.5 text-brand-teal" />
-                <span>{catalogData.isLab ? 'Lab Practicals' : 'Course Chapters'}</span>
-              </span>
-              <span className="text-[10px] bg-teal-500/20 text-teal-400 px-2 py-0.5 rounded-full font-bold">
-                {units.length} Total
-              </span>
+              {[
+                { id: 'smart', label: 'Smart Notes' },
+                { id: 'original', label: 'Original Document' },
+                { id: 'enhanced', label: 'AI Enhanced' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => { setActiveTool('reader'); setReadingView(m.id); }}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                    activeTool === 'reader' && readingView === m.id ? themeStyles.activePill : `${themeStyles.btn} border`
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
             </div>
 
-            {/* Units List */}
-            <div className="space-y-1.5 max-h-[calc(100vh-230px)] overflow-y-auto pr-1">
-              {units.map((unit, idx) => {
-                const isSelected = selectedUnitIndex === idx;
-                const isDone = !!completedUnits[unit.id];
+            {/* Right: Search, Themes, Font Size, Audio, Bookmark, PDF, Mark Studied, Report Error */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="relative hidden md:block">
+                <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50" />
+                <input
+                  type="text"
+                  value={noteSearchQuery}
+                  onChange={(e) => setNoteSearchQuery(e.target.value)}
+                  placeholder="Jump to heading..."
+                  className={`pl-7 pr-2 py-1 rounded-lg border text-xs w-36 outline-none bg-transparent`}
+                />
+              </div>
+
+              {/* Theme Switcher */}
+              <div className="flex items-center rounded-lg border border-current/15 overflow-hidden text-[11px] font-semibold">
+                <button type="button" onClick={() => setReaderTheme('paper')} className={`px-2 py-1 cursor-pointer ${readerTheme === 'paper' ? themeStyles.activePill : ''}`} title="Clean Paper">Paper</button>
+                <button type="button" onClick={() => setReaderTheme('oled')} className={`px-2 py-1 cursor-pointer ${readerTheme === 'oled' ? themeStyles.activePill : ''}`} title="Midnight OLED">OLED</button>
+                <button type="button" onClick={() => setReaderTheme('sepia')} className={`px-2 py-1 cursor-pointer ${readerTheme === 'sepia' ? themeStyles.activePill : ''}`} title="Warm Book Sepia">Sepia</button>
+              </div>
+
+              {/* Font Size */}
+              <select
+                value={fontSize}
+                onChange={(e) => setFontSize(e.target.value)}
+                className={`px-2 py-1 rounded-lg border text-[11px] font-semibold bg-transparent cursor-pointer`}
+                title="Adjust reading font size"
+              >
+                <option value="small" className="text-black">A-</option>
+                <option value="medium" className="text-black">A</option>
+                <option value="large" className="text-black">A+</option>
+              </select>
+
+              <button type="button" onClick={toggleAudioNarration} className={`p-1.5 rounded-lg border cursor-pointer ${themeStyles.btn}`} title="Audio Narration">
+                {isPlayingAudio ? <VolumeX className="w-3.5 h-3.5 text-rose-500" /> : <Volume2 className="w-3.5 h-3.5" />}
+              </button>
+
+              <button type="button" onClick={handleToggleBookmark} className={`p-1.5 rounded-lg border cursor-pointer ${themeStyles.btn}`} title="Bookmark Unit">
+                {isBookmarked ? <BookmarkCheck className="w-3.5 h-3.5 text-amber-500" /> : <Bookmark className="w-3.5 h-3.5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(displayedMarkdown);
+                  setCopiedNotes(true);
+                  setTimeout(() => setCopiedNotes(false), 1800);
+                }}
+                className={`p-1.5 rounded-lg border cursor-pointer ${themeStyles.btn}`}
+                title="Copy Markdown Content"
+              >
+                {copiedNotes ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  exportAcademicNotesToPdf({
+                    sourceElement: printableBodyRef.current,
+                    subject,
+                    unit: activeUnit,
+                    institution,
+                    scheme: subject.scheme || 'Scheme-2026',
+                    scholarName: user?.name || user?.displayName || 'Scholar',
+                  })
+                }
+                className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                title="Download Formatted Academic PDF"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>PDF</span>
+              </button>
+
+              <button type="button" onClick={toggleFullscreen} className={`p-1.5 rounded-lg border cursor-pointer ${themeStyles.btn}`} title="Fullscreen">
+                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              </button>
+
+              <button type="button" onClick={() => setErrorModalOpen(true)} className={`p-1.5 rounded-lg border cursor-pointer ${themeStyles.btn}`} title="Report Academic Error">
+                <Flag className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Search Matches Quick Jump Strip */}
+          {searchMatchedSections.length > 0 && (
+            <div className={`px-4 py-2 border-b text-xs flex items-center gap-2 flex-wrap ${themeStyles.chrome}`}>
+              <span className="font-semibold opacity-70">Matches:</span>
+              {searchMatchedSections.map((h, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => {
+                    document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="px-2 py-0.5 rounded bg-teal-500/15 text-teal-600 dark:text-teal-300 font-semibold cursor-pointer"
+                >
+                  {h.text}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Preserved Learning Tools Bar (Separate from Continuous Reading Pane) */}
+          <div className={`px-4 py-2 border-b flex items-center justify-between gap-2 flex-wrap text-xs ${themeStyles.chrome}`}>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { id: 'reader', label: 'Continuous Notes', icon: BookOpen },
+                { id: 'visualizer', label: '2D Sandbox', icon: Sliders },
+                { id: 'flashcards', label: 'Flashcards', icon: Layers },
+                { id: 'cheatSheet', label: '2-Min Cheat Sheet', icon: FileCheck2 },
+                { id: 'solver', label: 'SymPy Solver', icon: Calculator },
+                { id: 'visuals', label: 'Flowcharts', icon: GitFork },
+                { id: 'problems', label: 'Solved Problems', icon: CheckSquare },
+              ].map((tool) => {
+                const Icon = tool.icon;
                 return (
                   <button
-                    key={unit.id || idx}
-                    onClick={() => {
-                      setSelectedUnitIndex(idx);
-                      // Reset to notes tab when switching unit
-                      if (activeTab === 'aiNotes' && !aiNotesContent[unit.id]) {
-                        setActiveTab('notes');
-                      }
-                    }}
-                    className={`w-full text-left px-3 py-2.5 rounded-xl transition-all flex items-start gap-2.5 text-xs font-semibold ${
-                      isSelected
-                        ? themeClasses.activeItem
-                        : readerTheme === 'oled'
-                        ? 'hover:bg-white/5 text-gray-300 hover:text-white border border-transparent'
-                        : 'hover:bg-black/5 text-[#433422] hover:text-[#2b1f11] border border-transparent'
+                    key={tool.id}
+                    type="button"
+                    onClick={() => setActiveTool(tool.id)}
+                    className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer ${
+                      activeTool === tool.id ? themeStyles.activePill : 'opacity-75 hover:opacity-100'
                     }`}
                   >
-                    <span className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-black ${
-                      isDone 
-                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' 
-                        : isSelected 
-                        ? 'bg-teal-500 text-black shadow-sm' 
-                        : readerTheme === 'oled'
-                        ? 'bg-white/10 text-gray-300'
-                        : 'bg-black/10 text-[#433422] font-black'
-                    }`}>
-                      {isDone ? '✓' : idx + 1}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <span className={`text-[10px] uppercase font-bold tracking-wider block ${
-                        readerTheme === 'oled' ? 'text-gray-400' : 'text-[#705c43]'
-                      }`}>
-                        {unit.unitNumber}
-                      </span>
-                      <p className={`line-clamp-2 leading-snug mt-0.5 text-[11px] font-bold ${
-                        isSelected 
-                          ? (readerTheme === 'oled' ? 'text-teal-300' : 'text-[#2b1f11]') 
-                          : (readerTheme === 'oled' ? 'text-gray-200' : 'text-[#2b1f11]')
-                      }`}>
-                        {unit.topicTitle || unit.title}
-                      </p>
-                    </div>
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tool.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Quick Metadata Footer */}
-            <div className="mt-4 pt-3 border-t border-white/10 space-y-1.5 text-[11px] opacity-80">
-              <div className="flex justify-between items-center">
-                <span>Credits:</span>
-                <span className="font-bold">{subject.credits} Credits</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span>Regulation:</span>
-                <span className="font-bold text-teal-400">Scheme-2026 Autonomous</span>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => toggleUnitComplete(activeUnit.id)}
+              className={`px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                completedUnits[activeUnit.id]
+                  ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40'
+                  : `${themeStyles.btn} border`
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{completedUnits[activeUnit.id] ? 'Studied ✓' : 'Mark as Studied'}</span>
+            </button>
           </div>
-        </div>
 
-        {/* Right Main Reading Pane */}
-        <div className="lg:col-span-8 xl:col-span-9 space-y-6">
-          <div ref={readingPaneRef} id="study-guide-reading-pane" className={`${themeClasses.panel} rounded-3xl p-6 md:p-8 shadow-2xl border relative`}>
-            
-            {/* Unit Header Title */}
-            <div className="border-b border-black/10 dark:border-white/10 pb-5 mb-6">
-              <div className="flex items-center justify-between gap-4 mb-2 flex-wrap">
-                <span className={`text-xs font-extrabold uppercase tracking-widest px-3 py-1 rounded-full border ${
-                  readerTheme === 'oled'
-                    ? 'bg-teal-500/10 border-teal-500/30 text-teal-400'
-                    : 'bg-teal-700/15 border-teal-700/40 text-teal-900 font-black'
-                }`}>
-                  {activeUnit.unitNumber} • {catalogData.isLab ? 'Practical Module' : 'Core Theory Chapter'}
-                </span>
-                <button
-                  onClick={() => toggleUnitComplete(activeUnit.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all print:hidden no-print ${
-                    isCurrentUnitCompleted
-                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
-                      : 'bg-white/5 hover:bg-white/10 border border-white/10'
-                  }`}
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{isCurrentUnitCompleted ? 'Completed ✓' : 'Mark as Studied'}</span>
-                </button>
-              </div>
-
-              <h2 className={`text-2xl md:text-3xl font-black tracking-tight ${themeClasses.heading}`}>
-                {activeUnit.topicTitle || activeUnit.title}
-              </h2>
-
-              {/* ── 1. BRILLIANT/W3SCHOOLS FORMULA RIBBON (GOLDEN RULES AT A GLANCE) ── */}
-              {activeUnit.formulaRibbon && activeUnit.formulaRibbon.length > 0 && (
-                <div className="mt-4 pt-4 border-t border-black/10 dark:border-white/10">
-                  <span className={`text-[11px] font-black uppercase tracking-wider ${themeClasses.ribbonHeader} flex items-center gap-1.5 mb-2.5`}>
-                    <Zap className="w-3.5 h-3.5" />
-                    <span>Golden Formulas & Exam Rules (Quick-Scan Ribbon)</span>
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {activeUnit.formulaRibbon.map((item, fIdx) => (
-                      <div key={fIdx} className={`p-3 rounded-xl border ${themeClasses.innerPanel} flex flex-col justify-between hover:border-teal-500/40 transition-colors shadow-sm`}>
-                        <div className={`text-xs font-mono font-black ${themeClasses.formulaText} truncate`}>
-                          {item.formula}
-                        </div>
-                        <div className="mt-1">
-                          <span className={`text-[10px] font-bold ${readerTheme === 'oled' ? 'text-gray-100' : 'text-slate-900'} block truncate`}>{item.name}</span>
-                          <span className={`text-[9px] ${themeClasses.formulaMuted} block truncate`}>{item.note}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Sub-Tabs: Interactive Notes, Visualizer Sandbox, Flashcards, 2-Min Cheat Sheet, AI Solver, Flowcharts, Solved Problems */}
-              <div className="flex items-center gap-2 mt-5 border-t border-black/10 dark:border-white/10 pt-4 flex-wrap print:hidden no-print">
-                <button
-                  onClick={() => setActiveTab('notes')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    activeTab === 'notes'
-                      ? 'bg-teal-500 text-black shadow-md font-black'
-                      : themeClasses.tabInactive
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>Interactive Notes</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('visualizer')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    activeTab === 'visualizer'
-                      ? 'bg-purple-600 text-white shadow-md font-black'
-                      : readerTheme === 'oled'
-                      ? 'bg-purple-500/15 text-purple-300 hover:bg-purple-500/25 border border-purple-500/30'
-                      : 'bg-purple-100 text-purple-950 hover:bg-purple-200 border border-purple-300 font-bold'
-                  }`}
-                >
-                  <Sliders className="w-3.5 h-3.5" />
-                  <span>Interactive 2D Sandbox</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('flashcards')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    activeTab === 'flashcards'
-                      ? 'bg-rose-600 text-white shadow-md font-black'
-                      : readerTheme === 'oled'
-                      ? 'bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 border border-rose-500/30'
-                      : 'bg-rose-100 text-rose-950 hover:bg-rose-200 border border-rose-300 font-bold'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Memory Flashcards</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('cheatSheet')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    activeTab === 'cheatSheet'
-                      ? 'bg-amber-500 text-black shadow-md font-black'
-                      : readerTheme === 'oled'
-                      ? 'bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border border-amber-500/30'
-                      : 'bg-amber-100 text-amber-950 hover:bg-amber-200 border border-amber-300 font-bold'
-                  }`}
-                >
-                  <FileCheck2 className="w-3.5 h-3.5" />
-                  <span>2-Min Cheat Sheet</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('solver')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    activeTab === 'solver'
-                      ? 'bg-cyan-600 text-white shadow-md font-black'
-                      : readerTheme === 'oled'
-                      ? 'bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 border border-cyan-500/30'
-                      : 'bg-cyan-100 text-cyan-950 hover:bg-cyan-200 border border-cyan-300 font-bold'
-                  }`}
-                >
-                  <Calculator className="w-3.5 h-3.5" />
-                  <span>AI Solver</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('visuals')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    activeTab === 'visuals'
-                      ? 'bg-teal-500 text-black shadow-md font-black'
-                      : themeClasses.tabInactive
-                  }`}
-                >
-                  <GitFork className="w-3.5 h-3.5" />
-                  <span>Flowcharts</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('problems')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    activeTab === 'problems'
-                      ? 'bg-teal-500 text-black shadow-md font-black'
-                      : themeClasses.tabInactive
-                  }`}
-                >
-                  <CheckSquare className="w-3.5 h-3.5" />
-                  <span>Solved Problems</span>
-                </button>
-
-                {aiNotesContent[activeUnit.id] && (
+          {/* 5 AI Learning Modes Selector + Multi-Stage Generation Bar (Only visible in Reader View) */}
+          {activeTool === 'reader' && (
+            <div className={`px-5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs ${themeStyles.chrome}`}>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] font-semibold opacity-70 mr-1">Learning Mode:</span>
+                {LEARNING_MODES.map((m) => (
                   <button
-                    onClick={() => setActiveTab('aiNotes')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                      activeTab === 'aiNotes'
-                        ? 'bg-gradient-to-r from-purple-500 to-indigo-600 text-white shadow-md font-black'
-                        : readerTheme === 'oled'
-                        ? 'bg-purple-500/20 text-purple-300 hover:bg-purple-500/30 border border-purple-500/30'
-                        : 'bg-purple-100 text-purple-950 hover:bg-purple-200 border border-purple-300 font-bold'
+                    key={m.id}
+                    type="button"
+                    title={m.desc}
+                    onClick={() => {
+                      setLearningMode(m.id);
+                      saveStudentAcademyState(user?.email, { preferred_learning_mode: m.id });
+                      if (m.id !== 'detailed') setReadingView('enhanced');
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                      learningMode === m.id ? themeStyles.activePill : `${themeStyles.btn} border`
                     }`}
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>AI Synthesis</span>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {isGenerating ? (
+                  <button
+                    type="button"
+                    onClick={() => abortGenRef.current?.abort()}
+                    className="px-3 py-1 rounded-lg bg-rose-500/20 text-rose-500 border border-rose-500/40 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <StopCircle className="w-3.5 h-3.5" /> Stop Generating
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleGenerateUnitNotes(learningMode)}
+                    className="px-3 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-600 dark:text-teal-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Bot className="w-3.5 h-3.5" />
+                    <span>
+                      {unitNoteRecord?.mode_variants_json?.[learningMode]
+                        ? `Regenerate (${LEARNING_MODES.find((m) => m.id === learningMode)?.label})`
+                        : unitNoteRecord?.smart_markdown && learningMode !== 'detailed'
+                        ? `Adapt to ${LEARNING_MODES.find((m) => m.id === learningMode)?.label}`
+                        : 'Generate Complete Unit Notes'}
+                    </span>
+                  </button>
+                )}
+
+                {subject?.notes?.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenPdfModal(`${subject.code} Exam Bank & Original Notes`, '')}
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 cursor-pointer ${themeStyles.btn}`}
+                  >
+                    <Eye className="w-3.5 h-3.5" /> Exam Bank PDF
                   </button>
                 )}
               </div>
             </div>
+          )}
 
-            {/* TAB 1: INTERACTIVE NOTES (NOTION ACCORDIONS) */}
-            {activeTab === 'notes' && (
-              <div className="space-y-6">
-                
-                {/* Scheme-2026 AI Integration Box */}
-                {activeUnit.aiIntegration && (
-                  <div className="bg-gradient-to-r from-teal-950/40 via-cyan-950/30 to-black/30 border border-teal-500/30 rounded-2xl p-5 mb-6 text-teal-100">
-                    <div className="flex items-center gap-2 text-teal-300 font-extrabold text-xs uppercase tracking-wider mb-2">
-                      <Sparkles className="w-4 h-4 text-teal-400 animate-pulse" />
-                      <span>Scheme-2026 AI Integration Module</span>
-                    </div>
-                    <p className={`${fontClasses} leading-relaxed opacity-95`}>
-                      {activeUnit.aiIntegration}
-                    </p>
-                    {activeUnit.aiTools && (
-                      <div className="mt-3 pt-2.5 border-t border-teal-500/20 text-xs text-teal-300 flex items-center gap-2 font-medium">
-                        <Laptop className="w-4 h-4 text-teal-400 shrink-0" />
-                        <span>Free & Open-Source Tools: <strong className="text-white">{activeUnit.aiTools}</strong></span>
+          {/* Streaming Generation Live Progress Indicator */}
+          {genProgress && (
+            <div className="px-5 py-2 bg-teal-500/10 border-b border-teal-500/20 text-xs text-teal-600 dark:text-teal-300 flex items-center gap-2">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>
+                Pipeline Stage {genProgress.currentIndex}/{genProgress.totalSteps}:{' '}
+                <strong>{genProgress.topicTitle}</strong>
+              </span>
+            </div>
+          )}
+
+          {/* MAIN CONTENT BODY */}
+          <div className="p-6 sm:p-10 md:px-14" onMouseUp={handleReaderMouseUp}>
+            {activeTool === 'reader' && (
+              <div ref={printableBodyRef} id="study-guide-reading-pane">
+                {/* Original Document Native PDF.js Reader */}
+                {readingView === 'original' ? (
+                  <div className="space-y-4">
+                    <NativePdfReader
+                      pdfUrl={unitNoteRecord?.original_document_url || subject?.notes?.[0]?.fileUrl || ''}
+                      title={`${subject.code} — ${activeUnit.unitNumber} Original Document`}
+                      theme={readerTheme}
+                    />
+                    {unitNoteRecord?.extracted_images_json?.length > 0 && (
+                      <div className="pt-4 border-t border-current/10 space-y-3">
+                        <h3 className="text-sm font-bold">Preserved Visual Figures ({unitNoteRecord.extracted_images_json.length})</h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {unitNoteRecord.extracted_images_json.map((img) => (
+                            <figure key={img.id} className="rounded-xl border border-current/15 overflow-hidden p-2">
+                              <img src={img.dataUrl} alt={img.caption} className="max-h-64 w-auto mx-auto object-contain" />
+                              <figcaption className="text-xs opacity-80 pt-2 text-center">
+                                {img.caption} (Page {img.page})
+                              </figcaption>
+                            </figure>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
-                )}
+                ) : (
+                  /* Continuous ChatGPT-Grade Markdown + KaTeX + SVG Diagrams Document */
+                  <div className="space-y-8">
+                    {readingView === 'enhanced' && (
+                      <div className="px-4 py-2.5 rounded-xl border border-teal-500/30 bg-teal-500/10 text-xs flex items-center justify-between gap-2">
+                        <span>
+                          Viewing <strong>{LEARNING_MODES.find((m) => m.id === learningMode)?.label}</strong>{' '}
+                          {unitNoteRecord?.smart_markdown ? '(Verified original notes remain safely preserved)' : ''}
+                        </span>
+                      </div>
+                    )}
 
-                {/* Notion-Style Collapsible Sections with KaTeX Math Formatting */}
-                <div className="space-y-4">
-                  {(activeUnit.sections || []).map((sec, secIdx) => {
-                    const isOpen = expandedSections[secIdx] !== false; // default open
-                    return (
-                      <div key={secIdx} className={`rounded-2xl border transition-all ${themeClasses.innerPanel} overflow-hidden shadow-sm`}>
-                        {/* Accordion Header */}
-                        <button
-                          onClick={() => toggleSection(secIdx)}
-                          className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-white/5 transition-colors gap-3 cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <span className="w-2.5 h-2.5 rounded-full bg-teal-400 shrink-0"></span>
-                            <h3 className={`text-sm md:text-base font-bold ${themeClasses.heading}`}>
-                              {sec.title}
-                            </h3>
-                          </div>
-                          <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform duration-200 shrink-0 ${isOpen ? 'rotate-180 text-teal-400' : ''}`} />
-                        </button>
+                    {loadingNote ? (
+                      <div className="py-16 text-center text-xs opacity-70">Loading verified academic notes...</div>
+                    ) : (
+                      <AcademicMarkdownRenderer
+                        markdown={displayedMarkdown}
+                        extractedImages={unitNoteRecord?.extracted_images_json || []}
+                        theme={readerTheme}
+                        fontSize={fontSize}
+                      />
+                    )}
 
-                        {/* Accordion Body */}
-                        {isOpen && (
-                          <div className={`px-5 pb-5 pt-1 border-t border-black/5 dark:border-white/5 space-y-3 whitespace-pre-line ${fontClasses} opacity-95 leading-relaxed`}>
-                            {sec.content}
+                    {/* Student Saved Highlights for this Unit */}
+                    {highlightsForUnit.length > 0 && (
+                      <div className="pt-6 border-t border-current/15 space-y-2">
+                        <h3 className="text-sm font-bold">Your Saved Highlights ({highlightsForUnit.length})</h3>
+                        <ul className="space-y-1.5 text-xs">
+                          {highlightsForUnit.map((h, i) => (
+                            <li key={i} className="pl-3 border-l-2 border-amber-400 opacity-90 italic">
+                              &ldquo;{h.text}&rdquo;
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* End-of-Unit Examination Preparation System */}
+                    {(examBank.twoMark?.length > 0 || examBank.fiveAndTenMark?.length > 0 || activeUnit.microQuiz?.length > 0) && (
+                      <section className="pt-8 border-t border-current/15 space-y-6">
+                        <h2 className="text-xl font-extrabold">Examination Preparation Bank</h2>
+
+                        {examBank.twoMark?.length > 0 && (
+                          <div className="space-y-3">
+                            <h3 className="text-base font-bold">Short Answer Questions (2 Marks)</h3>
+                            <div className="space-y-3">
+                              {examBank.twoMark.map((item, idx) => (
+                                <div key={idx} className="pb-3 border-b border-current/10 text-sm space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <strong>{idx + 1}. {item.q}</strong>
+                                    <span className="text-[10px] px-2 py-0.5 rounded border border-current/20 opacity-75 shrink-0">{item.tag}</span>
+                                  </div>
+                                  <p className="opacity-85">{item.a}</p>
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         )}
-                      </div>
-                    );
-                  })}
-                </div>
 
-                {/* Brilliant-Style Concept Check (Active Recall Quiz) */}
-                {activeUnit.microQuiz && activeUnit.microQuiz.length > 0 && (
-                  <div className="mt-8 pt-6 border-t border-black/10 dark:border-white/10">
-                    <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-teal-400 mb-4">
-                      <QuizIcon className="w-4 h-4 text-teal-400" />
-                      <span>Brilliant-Style Active Recall Check</span>
-                    </div>
-
-                    <div className="space-y-4">
-                      {activeUnit.microQuiz.map((quiz, qIdx) => {
-                        const answerKey = `${activeUnit.id}_${qIdx}`;
-                        const currentAnswer = quizAnswers[answerKey];
-
-                        return (
-                          <div key={qIdx} className={`p-5 rounded-2xl border ${themeClasses.innerPanel} space-y-3`}>
-                            <p className="text-xs font-bold leading-relaxed">
-                              {qIdx + 1}. {quiz.question}
-                            </p>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {quiz.options.map((opt, optIdx) => {
-                                const isSelected = currentAnswer?.selected === optIdx;
-                                const isCorrectOpt = quiz.correct === optIdx;
-                                let btnStyle = 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/5';
-
-                                if (currentAnswer) {
-                                  if (isCorrectOpt) {
-                                    btnStyle = 'bg-emerald-500/20 border-emerald-500 text-emerald-400 font-bold';
-                                  } else if (isSelected && !currentAnswer.isCorrect) {
-                                    btnStyle = 'bg-rose-500/20 border-rose-500 text-rose-400 line-through';
-                                  }
-                                }
-
-                                return (
-                                  <button
-                                    key={optIdx}
-                                    disabled={!!currentAnswer}
-                                    onClick={() => handleQuizSelect(qIdx, optIdx, isCorrectOpt)}
-                                    className={`px-3 py-2 rounded-xl text-xs text-left border transition-all flex items-center justify-between ${btnStyle}`}
-                                  >
-                                    <span>{opt}</span>
-                                    {currentAnswer && isCorrectOpt && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
-                                  </button>
-                                );
-                              })}
+                        {examBank.fiveAndTenMark?.length > 0 && (
+                          <div className="space-y-3">
+                            <h3 className="text-base font-bold">Long &amp; Analytical Questions (5 / 10 Marks)</h3>
+                            <div className="space-y-3">
+                              {examBank.fiveAndTenMark.map((item, idx) => (
+                                <div key={idx} className="p-4 rounded-xl border border-current/15 text-sm space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <strong>{idx + 1}. {item.q}</strong>
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-teal-500/15 text-teal-600 dark:text-teal-300 shrink-0">
+                                      {item.marks} · {item.tag}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs whitespace-pre-line opacity-85">{item.outline}</p>
+                                </div>
+                              ))}
                             </div>
-
-                            {currentAnswer && (
-                              <div className={`p-3 rounded-xl text-xs leading-relaxed ${currentAnswer.isCorrect ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'}`}>
-                                💡 <strong>Explanation:</strong> {quiz.explanation}
-                              </div>
-                            )}
                           </div>
-                        );
-                      })}
-                    </div>
+                        )}
+
+                        {examBank.unsolvedPractice?.length > 0 && (
+                          <div className="space-y-2">
+                            <h3 className="text-base font-bold">Unsolved Practice Numericals [AI Practice]</h3>
+                            <ol className="list-decimal pl-5 space-y-1.5 text-sm opacity-90">
+                              {examBank.unsolvedPractice.map((p, i) => <li key={i}>{p}</li>)}
+                            </ol>
+                          </div>
+                        )}
+
+                        {/* Unit Mock Active Recall Quiz */}
+                        {activeUnit.microQuiz?.length > 0 && (
+                          <div className="space-y-3 pt-4">
+                            <h3 className="text-base font-bold flex items-center gap-2">
+                              <QuizIcon className="w-4 h-4 text-teal-500" /> Unit Mock Self-Check
+                            </h3>
+                            {activeUnit.microQuiz.map((quiz, qIdx) => {
+                              const answerKey = `${activeUnit.id}_${qIdx}`;
+                              const curr = quizAnswers[answerKey];
+                              return (
+                                <div key={qIdx} className="p-4 rounded-xl border border-current/15 space-y-2.5 text-sm">
+                                  <p className="font-semibold">{qIdx + 1}. {quiz.question}</p>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    {quiz.options.map((opt, optIdx) => {
+                                      const isCorrect = quiz.correct === optIdx;
+                                      const isSelected = curr?.selected === optIdx;
+                                      return (
+                                        <button
+                                          key={optIdx}
+                                          type="button"
+                                          disabled={!!curr}
+                                          onClick={() => {
+                                            setQuizAnswers((p) => ({ ...p, [answerKey]: { selected: optIdx, isCorrect } }));
+                                            if (isCorrect) awardXP?.(10, 'Concept Quiz Passed!');
+                                          }}
+                                          className={`px-3 py-2 rounded-lg border text-xs text-left cursor-pointer ${
+                                            curr
+                                              ? isCorrect
+                                                ? 'border-emerald-500 bg-emerald-500/15 font-bold'
+                                                : isSelected
+                                                ? 'border-rose-500 bg-rose-500/15 line-through'
+                                                : 'border-current/10 opacity-60'
+                                              : 'border-current/15 hover:border-teal-500'
+                                          }`}
+                                        >
+                                          {opt}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                  {curr && <p className="text-xs opacity-85 pt-1">Explanation: {quiz.explanation}</p>}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </section>
+                    )}
                   </div>
                 )}
               </div>
             )}
 
-            {/* TAB 2: INTERACTIVE 2D MATHEMATICAL SANDBOX */}
-            {activeTab === 'visualizer' && (
-              <div className="space-y-6 animate-fade-in">
-                <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-purple-500/20 flex items-center justify-center text-purple-400 font-bold">
-                      <Sliders className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-black text-purple-300">Live 2D Mathematical Visualizer Sandbox</h3>
-                      <p className="text-[11px] text-purple-300/80">Adjust parameters and observe linear transformations, determinants, and calculus theorems in real time.</p>
-                    </div>
+            {/* PRESERVED TOOL 1: 2D MATHEMATICAL VISUALIZER SANDBOX */}
+            {activeTool === 'visualizer' && (
+              <div className="space-y-6">
+                <div className="p-4 rounded-xl border border-current/15 space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h3 className="text-sm font-bold flex items-center gap-2"><Zap className="w-4 h-4 text-teal-500" /> Linear Transformation Sandbox: Y = A·X</h3>
+                    <span className="text-xs font-mono">det(A) = {matrixDet} · Trace = {matrixTrace}</span>
                   </div>
-                </div>
-
-                {/* 2D Matrix Transformation Sandbox */}
-                <div className={`p-6 rounded-2xl border ${themeClasses.innerPanel} space-y-5`}>
-                  <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-teal-400 flex items-center gap-2">
-                      <Zap className="w-4 h-4" />
-                      <span>Interactive Linear Transformation Sandbox: Y = A · X</span>
-                    </h4>
-                    <span className="text-[11px] font-mono font-bold text-teal-300 bg-teal-500/10 px-2.5 py-1 rounded-lg border border-teal-500/20">
-                      det(A) = {matrixDet} • Trace = {matrixTrace}
-                    </span>
-                  </div>
-
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                    {/* Controls */}
-                    <div className="lg:col-span-5 space-y-4">
-                      <div className="space-y-2">
-                        <label className="text-[11px] font-bold text-gray-400 block">Matrix A Elements: [a11, a12; a21, a22]</label>
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          <div>
-                            <span className="text-[10px] text-gray-500">a₁₁: {matrixA11}</span>
-                            <input type="range" min="-3" max="3" step="0.1" value={matrixA11} onChange={e => setMatrixA11(parseFloat(e.target.value))} className="w-full accent-teal-400" />
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-gray-500">a₁₂: {matrixA12}</span>
-                            <input type="range" min="-3" max="3" step="0.1" value={matrixA12} onChange={e => setMatrixA12(parseFloat(e.target.value))} className="w-full accent-teal-400" />
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-gray-500">a₂₁: {matrixA21}</span>
-                            <input type="range" min="-3" max="3" step="0.1" value={matrixA21} onChange={e => setMatrixA21(parseFloat(e.target.value))} className="w-full accent-teal-400" />
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-gray-500">a₂₂: {matrixA22}</span>
-                            <input type="range" min="-3" max="3" step="0.1" value={matrixA22} onChange={e => setMatrixA22(parseFloat(e.target.value))} className="w-full accent-teal-400" />
-                          </div>
-                        </div>
+                    <div className="lg:col-span-5 space-y-3 text-xs">
+                      <div className="grid grid-cols-2 gap-2">
+                        <label>a₁₁ ({matrixA11})<input type="range" min="-3" max="3" step="0.1" value={matrixA11} onChange={(e) => setMatrixA11(parseFloat(e.target.value))} className="w-full" /></label>
+                        <label>a₁₂ ({matrixA12})<input type="range" min="-3" max="3" step="0.1" value={matrixA12} onChange={(e) => setMatrixA12(parseFloat(e.target.value))} className="w-full" /></label>
+                        <label>a₂₁ ({matrixA21})<input type="range" min="-3" max="3" step="0.1" value={matrixA21} onChange={(e) => setMatrixA21(parseFloat(e.target.value))} className="w-full" /></label>
+                        <label>a₂₂ ({matrixA22})<input type="range" min="-3" max="3" step="0.1" value={matrixA22} onChange={(e) => setMatrixA22(parseFloat(e.target.value))} className="w-full" /></label>
                       </div>
-
-                      <div className="space-y-2">
-                        <label className="text-[11px] font-bold text-gray-400 block">Input Vector X = [x, y]ᵀ</label>
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          <div>
-                            <span className="text-[10px] text-gray-500">x: {vectorX}</span>
-                            <input type="range" min="-3" max="3" step="0.1" value={vectorX} onChange={e => setVectorX(parseFloat(e.target.value))} className="w-full accent-cyan-400" />
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-gray-500">y: {vectorY}</span>
-                            <input type="range" min="-3" max="3" step="0.1" value={vectorY} onChange={e => setVectorY(parseFloat(e.target.value))} className="w-full accent-cyan-400" />
-                          </div>
-                        </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <label>x ({vectorX})<input type="range" min="-3" max="3" step="0.1" value={vectorX} onChange={(e) => setVectorX(parseFloat(e.target.value))} className="w-full" /></label>
+                        <label>y ({vectorY})<input type="range" min="-3" max="3" step="0.1" value={vectorY} onChange={(e) => setVectorY(parseFloat(e.target.value))} className="w-full" /></label>
                       </div>
-
-                      <div className="p-3 rounded-xl bg-black/40 border border-white/10 text-xs font-mono">
-                        <span className="text-gray-400 block mb-1">Computed Transformed Vector Y:</span>
-                        <span className="text-emerald-400 font-bold block text-sm">Y = [{transformedX}, {transformedY}]ᵀ</span>
-                      </div>
+                      <div className="p-3 rounded-lg bg-black/20 font-mono">Y = [{transformedX}, {transformedY}]ᵀ</div>
                     </div>
-
-                    {/* SVG Canvas Coordinate Grid */}
                     <div className="lg:col-span-7 flex justify-center">
-                      <div className="w-full max-w-[340px] aspect-square bg-[#070b14] rounded-2xl border border-white/10 relative overflow-hidden flex items-center justify-center p-2 shadow-inner">
+                      <div className="w-full max-w-[300px] aspect-square bg-[#070b14] rounded-xl border border-white/10 p-2">
                         <svg viewBox="-120 -120 240 240" className="w-full h-full">
-                          <defs>
-                            <marker id="arrow-cyan" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                              <path d="M 0 0 L 10 5 L 0 10 z" fill="#22d3ee" />
-                            </marker>
-                            <marker id="arrow-emerald" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                              <path d="M 0 0 L 10 5 L 0 10 z" fill="#34d399" />
-                            </marker>
-                          </defs>
-
-                          {/* Grid Axes */}
-                          <line x1="-120" y1="0" x2="120" y2="0" stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
-                          <line x1="0" y1="-120" x2="0" y2="120" stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
-                          <circle cx="0" cy="0" r="30" stroke="rgba(255,255,255,0.06)" fill="none" />
-                          <circle cx="0" cy="0" r="60" stroke="rgba(255,255,255,0.06)" fill="none" />
-                          <circle cx="0" cy="0" r="90" stroke="rgba(255,255,255,0.06)" fill="none" />
-
-                          {/* Original Vector (Cyan) */}
-                          <line x1="0" y1="0" x2={vectorX * 30} y2={-vectorY * 30} stroke="#22d3ee" strokeWidth="2.5" markerEnd="url(#arrow-cyan)" />
-                          <circle cx={vectorX * 30} cy={-vectorY * 30} r="4" fill="#22d3ee" />
-
-                          {/* Transformed Vector (Emerald) */}
-                          <line x1="0" y1="0" x2={transformedX * 30} y2={-transformedY * 30} stroke="#34d399" strokeWidth="3" strokeDasharray="4 2" markerEnd="url(#arrow-emerald)" />
-                          <circle cx={transformedX * 30} cy={-transformedY * 30} r="5" fill="#34d399" />
+                          <line x1="-120" y1="0" x2="120" y2="0" stroke="rgba(255,255,255,0.2)" />
+                          <line x1="0" y1="-120" x2="0" y2="120" stroke="rgba(255,255,255,0.2)" />
+                          <line x1="0" y1="0" x2={vectorX * 30} y2={-vectorY * 30} stroke="#22d3ee" strokeWidth="2.5" />
+                          <line x1="0" y1="0" x2={transformedX * 30} y2={-transformedY * 30} stroke="#34d399" strokeWidth="3" strokeDasharray="4 2" />
                         </svg>
-
-                        <div className="absolute bottom-2 left-3 text-[10px] space-y-0.5">
-                          <span className="flex items-center gap-1.5 text-cyan-400 font-bold">
-                            <span className="w-2 h-2 rounded-full bg-cyan-400"></span> Input Vector X
-                          </span>
-                          <span className="flex items-center gap-1.5 text-emerald-400 font-bold">
-                            <span className="w-2 h-2 rounded-full bg-emerald-400"></span> Transformed Vector Y
-                          </span>
-                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Calculus LMVT Interactive Curve Sandbox */}
-                <div className={`p-6 rounded-2xl border ${themeClasses.innerPanel} space-y-4`}>
-                  <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-2">
-                      <Compass className="w-4 h-4" />
-                      <span>Lagrange Mean Value Theorem (LMVT) Visualizer: f(x) = x³ - 3x</span>
-                    </h4>
-                    <span className="text-[11px] font-mono font-bold text-amber-300 bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/20">
-                      Slope m = {secantSlope.toFixed(2)} • Tangent at c = {c_val}
-                    </span>
+                <div className="p-4 rounded-xl border border-current/15 space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h3 className="text-sm font-bold flex items-center gap-2"><Compass className="w-4 h-4 text-amber-500" /> Lagrange Mean Value Theorem (LMVT)</h3>
+                    <span className="text-xs font-mono">Slope m = {secantSlope.toFixed(2)} · c = {c_val}</span>
                   </div>
-
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                    <div className="lg:col-span-5 space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                        <div>
-                          <span className="text-[10px] text-gray-400 font-bold block mb-1">Interval Bound a: {lmvtA}</span>
-                          <input type="range" min="-2.5" max="0" step="0.1" value={lmvtA} onChange={e => setLmvtA(parseFloat(e.target.value))} className="w-full accent-amber-400" />
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-gray-400 font-bold block mb-1">Interval Bound b: {lmvtB}</span>
-                          <input type="range" min="0.5" max="2.5" step="0.1" value={lmvtB} onChange={e => setLmvtB(parseFloat(e.target.value))} className="w-full accent-amber-400" />
-                        </div>
-                      </div>
-
-                      <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 text-xs font-sans leading-relaxed">
-                        💡 <strong>LMVT Geometric Guarantee:</strong> The tangent line evaluated at point <span className="font-mono text-amber-300 font-bold">c = {c_val}</span> has derivative <span className="font-mono text-teal-300 font-bold">f'(c) = {secantSlope.toFixed(2)}</span>, which is strictly parallel to the chord joining endpoints <span className="font-mono">({lmvtA}, {fA.toFixed(2)})</span> and <span className="font-mono">({lmvtB}, {fB.toFixed(2)})</span>.
-                      </div>
-                    </div>
-
-                    {/* LMVT SVG Curve */}
-                    <div className="lg:col-span-7 flex justify-center">
-                      <div className="w-full max-w-[340px] aspect-[4/3] bg-[#070b14] rounded-2xl border border-white/10 relative overflow-hidden flex items-center justify-center p-2 shadow-inner">
-                        <svg viewBox="-120 -80 240 160" className="w-full h-full">
-                          {/* Axes */}
-                          <line x1="-120" y1="0" x2="120" y2="0" stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
-                          <line x1="0" y1="-80" x2="0" y2="80" stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
-
-                          {/* Function Curve f(x) = x^3 - 3x (scaled: x*40, y*-15) */}
-                          <path 
-                            d="M -100 50 C -60 -40, -20 -40, 0 0 C 20 40, 60 40, 100 -50"
-                            fill="none" 
-                            stroke="#6366f1" 
-                            strokeWidth="2.5" 
-                          />
-
-                          {/* Secant Chord between A and B */}
-                          <line 
-                            x1={lmvtA * 40} 
-                            y1={-fA * 15} 
-                            x2={lmvtB * 40} 
-                            y2={-fB * 15} 
-                            stroke="#f59e0b" 
-                            strokeWidth="2" 
-                            strokeDasharray="4 2" 
-                          />
-                          <circle cx={lmvtA * 40} cy={-fA * 15} r="4" fill="#f59e0b" />
-                          <circle cx={lmvtB * 40} cy={-fB * 15} r="4" fill="#f59e0b" />
-
-                          {/* Tangent line at c (if real) */}
-                          {c_val !== 'Complex' && (
-                            <>
-                              <circle cx={parseFloat(c_val) * 40} cy={-f_curve(parseFloat(c_val)) * 15} r="5" fill="#14b8a6" />
-                              <line 
-                                x1={(parseFloat(c_val) - 0.7) * 40} 
-                                y1={-(f_curve(parseFloat(c_val)) - 0.7 * secantSlope) * 15} 
-                                x2={(parseFloat(c_val) + 0.7) * 40} 
-                                y2={-(f_curve(parseFloat(c_val)) + 0.7 * secantSlope) * 15} 
-                                stroke="#14b8a6" 
-                                strokeWidth="2.5" 
-                              />
-                            </>
-                          )}
-                        </svg>
-
-                        <div className="absolute bottom-2 left-3 text-[9px] space-y-0.5">
-                          <span className="flex items-center gap-1 text-indigo-400 font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400"></span> f(x) = x³ - 3x
-                          </span>
-                          <span className="flex items-center gap-1 text-amber-400 font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Secant Chord [a, b]
-                          </span>
-                          <span className="flex items-center gap-1 text-teal-400 font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-teal-400"></span> Parallel Tangent at c
-                          </span>
-                        </div>
-                      </div>
-                    </div>
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <label>Interval a ({lmvtA})<input type="range" min="-2.5" max="0" step="0.1" value={lmvtA} onChange={(e) => setLmvtA(parseFloat(e.target.value))} className="w-full" /></label>
+                    <label>Interval b ({lmvtB})<input type="range" min="0.5" max="2.5" step="0.1" value={lmvtB} onChange={(e) => setLmvtB(parseFloat(e.target.value))} className="w-full" /></label>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* TAB 3: FLASHCARD MEMORY MODE (LEITNER SPACED REPETITION) */}
-            {activeTab === 'flashcards' && (
-              <div className="space-y-6 animate-fade-in">
-                <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-rose-500/20 flex items-center justify-center text-rose-400 font-bold">
-                      <Layers className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-black text-rose-300">Spaced Repetition Memory Flashcards</h3>
-                      <p className="text-[11px] text-rose-300/80">Test your mental recall. Click the card to flip between Question and Answer.</p>
-                    </div>
-                  </div>
-                  <div className="text-xs font-bold text-gray-300 flex items-center gap-2">
-                    <span className="text-emerald-400 font-bold">✓ {cardStats.known} Mastered</span>
-                    <span>•</span>
-                    <span className="text-rose-400 font-bold">↺ {cardStats.review} Review</span>
-                  </div>
+            {/* PRESERVED TOOL 2: MEMORY FLASHCARDS */}
+            {activeTool === 'flashcards' && (
+              <div className="space-y-5 flex flex-col items-center">
+                <div className="text-xs font-bold">Card {flashcardIndex + 1} / {flashcards.length} · ✓ {cardStats.known} Known · ↺ {cardStats.review} Review</div>
+                <div
+                  onClick={() => setIsFlipped(!isFlipped)}
+                  className="w-full max-w-lg min-h-[200px] p-8 rounded-2xl border border-current/20 flex items-center justify-center text-center cursor-pointer select-none"
+                >
+                  <p className="text-base font-bold leading-relaxed whitespace-pre-line">
+                    {isFlipped ? flashcards[flashcardIndex].back : flashcards[flashcardIndex].front}
+                  </p>
                 </div>
-
-                {/* Flip Card Container */}
-                <div className="flex flex-col items-center justify-center py-4">
-                  <div 
-                    onClick={() => setIsFlipped(!isFlipped)}
-                    className={`w-full max-w-lg min-h-[220px] p-8 rounded-3xl border shadow-2xl flex flex-col justify-between cursor-pointer transition-all duration-300 select-none group relative overflow-hidden ${
-                      readerTheme === 'oled'
-                        ? 'bg-gradient-to-br from-white/[0.08] via-white/[0.04] to-transparent border-white/15 hover:border-teal-400/50'
-                        : readerTheme === 'sepia'
-                        ? 'bg-[#ebe0c5] border-[#d8c89f] hover:border-[#9d7d42] shadow-md'
-                        : 'bg-white border-slate-200 hover:border-teal-500 shadow-lg'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-xs text-gray-400">
-                      <span className={`font-extrabold uppercase tracking-widest ${
-                        readerTheme === 'oled' ? 'text-teal-400' : 'text-teal-800'
-                      }`}>
-                        Card {flashcardIndex + 1} of {flashcards.length}
-                      </span>
-                      <span className={`text-[10px] font-bold ${
-                        readerTheme === 'oled' ? 'text-gray-400' : 'text-[#705c43]'
-                      }`}>
-                        {isFlipped ? 'REVEALED ANSWER 💡' : 'CLICK TO FLIP 🔄'}
-                      </span>
-                    </div>
-
-                    <div className="py-6 text-center">
-                      {!isFlipped ? (
-                        <p className={`text-base sm:text-lg font-bold leading-relaxed ${
-                          readerTheme === 'oled' ? 'text-white' : 'text-slate-900'
-                        }`}>
-                          {flashcards[flashcardIndex].front}
-                        </p>
-                      ) : (
-                        <p className={`text-sm sm:text-base font-semibold leading-relaxed whitespace-pre-line text-left ${
-                          readerTheme === 'oled' ? 'text-emerald-300' : 'text-emerald-800'
-                        }`}>
-                          {flashcards[flashcardIndex].back}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className={`flex justify-center text-[10px] font-medium ${
-                      readerTheme === 'oled' ? 'text-gray-500' : 'text-slate-500'
-                    }`}>
-                      <span>{isFlipped ? 'Tap card again to see question' : 'Tap anywhere to reveal solution'}</span>
-                    </div>
-                  </div>
-
-                  {/* Leitner Rating Controls */}
-                  <div className="flex items-center gap-3 mt-6">
-                    <button
-                      onClick={() => handleNextFlashcard(false)}
-                      className="px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Need More Practice</span>
-                    </button>
-
-                    <button
-                      onClick={() => handleNextFlashcard(true)}
-                      className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black flex items-center gap-1.5 transition-all shadow-lg shadow-emerald-500/20 cursor-pointer"
-                    >
-                      <Check className="w-4 h-4" />
-                      <span>Got It! (+5 XP)</span>
-                    </button>
-                  </div>
+                <div className="flex gap-3">
+                  <button type="button" onClick={() => { setCardStats((p) => ({ ...p, review: p.review + 1 })); setIsFlipped(false); setFlashcardIndex((p) => (p + 1) % flashcards.length); }} className="px-4 py-2 rounded-xl border border-current/20 text-xs font-bold flex items-center gap-1 cursor-pointer">
+                    <RotateCcw className="w-3.5 h-3.5" /> Review Again
+                  </button>
+                  <button type="button" onClick={() => { setCardStats((p) => ({ ...p, known: p.known + 1 })); awardXP?.(5, 'Flashcard Mastered!'); setIsFlipped(false); setFlashcardIndex((p) => (p + 1) % flashcards.length); }} className="px-4 py-2 rounded-xl bg-teal-500 text-black text-xs font-extrabold flex items-center gap-1 cursor-pointer">
+                    <Check className="w-3.5 h-3.5" /> Got It (+5 XP)
+                  </button>
                 </div>
               </div>
             )}
 
-            {/* TAB 4: PRE-EXAM 2-MINUTE CHEAT SHEET */}
-            {activeTab === 'cheatSheet' && (
-              <div className="space-y-5 animate-fade-in">
-                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400 font-bold">
-                      ⚡
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-black text-amber-200">2-Minute Pre-Exam Crammer Cheat Sheet</h3>
-                      <p className="text-[11px] text-amber-300/80">Everything you need to memorize 30 minutes before entering the exam hall.</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button 
-                      onClick={() => handleExportPdf(`${subject?.name || 'Subject'}_${activeUnit?.unitNumber || 'Chapter'}_CheatSheet`)}
-                      disabled={isExportingPdf}
-                      className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-sm disabled:opacity-50"
-                      title="Download Cheat Sheet as PDF"
-                    >
-                      {isExportingPdf ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Download className="w-3.5 h-3.5" />
-                      )}
-                      <span>Download PDF</span>
-                    </button>
-                    <button 
-                      onClick={() => window.print()}
-                      className="px-2.5 py-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 text-xs font-bold transition-all cursor-pointer print:hidden flex items-center gap-1"
-                      title="Print Cheat Sheet"
-                    >
-                      <Printer className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Print</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Golden Formula Card */}
-                <div className={`p-5 rounded-2xl border ${themeClasses.innerPanel} space-y-3`}>
-                  <h4 className="text-xs font-black uppercase tracking-wider text-teal-400 flex items-center gap-2">
-                    <Zap className="w-3.5 h-3.5" />
-                    <span>Essential Formulas & Determinant Rules</span>
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                    {(activeUnit.formulaRibbon || []).map((f, idx) => (
-                      <div key={idx} className="p-3 rounded-xl bg-black/40 border border-white/10 font-mono flex items-center justify-between">
-                        <span className="text-teal-300 font-bold">{f.formula}</span>
-                        <span className="text-[10px] text-gray-400">{f.name}</span>
+            {/* PRESERVED TOOL 3: 2-MIN CHEAT SHEET */}
+            {activeTool === 'cheatSheet' && (
+              <div className="space-y-4">
+                <h3 className="text-lg font-bold">2-Minute Formula &amp; Exam Rules Sheet</h3>
+                {formulaSheetRows.length === 0 ? (
+                  <p className="text-sm opacity-75">Switch to Smart Notes or Generate Complete Unit Notes to build a unit formula sheet.</p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {formulaSheetRows.map((f, idx) => (
+                      <div key={idx} className="p-3.5 rounded-xl border border-current/15 text-xs space-y-1">
+                        <div className="font-bold">{f.name}</div>
+                        <AcademicMarkdownRenderer markdown={`$$${f.latex}$$`} theme={readerTheme} fontSize="small" />
+                        {f.note && <div className="opacity-75">{f.note}</div>}
                       </div>
                     ))}
                   </div>
-                </div>
-
-                {/* 10-Mark High Frequency Question Checklist */}
-                <div className={`p-5 rounded-2xl border ${themeClasses.innerPanel} space-y-3`}>
-                  <h4 className="text-xs font-black uppercase tracking-wider text-rose-400 flex items-center gap-2">
-                    <CheckCircle className="w-3.5 h-3.5" />
-                    <span>High-Frequency 10-Mark Exam Theorems</span>
-                  </h4>
-                  <ul className="space-y-2 text-xs opacity-90">
-                    <li className="p-2.5 rounded-xl bg-white/5 border border-white/5 flex items-start gap-2">
-                      <span className="text-teal-400 font-bold">1.</span>
-                      <span>Gauss Elimination & Row Echelon Reduction: Finding rank and solving 3x3 non-homogeneous systems.</span>
-                    </li>
-                    <li className="p-2.5 rounded-xl bg-white/5 border border-white/5 flex items-start gap-2">
-                      <span className="text-teal-400 font-bold">2.</span>
-                      <span>Cayley-Hamilton Theorem: Statement, verification on 3x3 matrix, and finding inverse A⁻¹ and power A⁴.</span>
-                    </li>
-                    <li className="p-2.5 rounded-xl bg-white/5 border border-white/5 flex items-start gap-2">
-                      <span className="text-teal-400 font-bold">3.</span>
-                      <span>Diagonalization of Symmetric Matrix: Constructing modal matrix P and evaluating diagonal matrix D.</span>
-                    </li>
-                  </ul>
-                </div>
+                )}
               </div>
             )}
 
-            {/* TAB 5: AI NUMERICAL STEP-BY-STEP SOLVER */}
-            {activeTab === 'solver' && (
-              <div className="space-y-5 animate-fade-in">
-                <div className="p-4 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-cyan-500/20 flex items-center justify-center text-cyan-400">
-                      <Calculator className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-black text-cyan-200">AI Step-by-Step Numerical Solver Sandbox</h3>
-                      <p className="text-[11px] text-cyan-300/80">Type any matrix, system of equations, or derivative question to generate derivations.</p>
-                    </div>
-                  </div>
-                </div>
-
+            {/* PRESERVED TOOL 4: SYMPY VERIFIED NUMERICAL SOLVER */}
+            {activeTool === 'solver' && (
+              <div className="space-y-4">
+                <h3 className="text-lg font-bold">Deterministic SymPy Mathematical Solver</h3>
                 <form onSubmit={handleSolveNumerical} className="space-y-3">
                   <textarea
                     rows={3}
                     value={solverInput}
                     onChange={(e) => setSolverInput(e.target.value)}
-                    placeholder="e.g. Find the rank of matrix A = [[1, 2, -1], [3, 4, 0], [-1, 0, -2]]"
-                    className="w-full p-4 rounded-2xl bg-black/50 border border-white/10 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-400/50 font-mono resize-none"
+                    placeholder="e.g. d/dx [x^3 - 3*x]   OR   2*x + y = 7, x - y = 2   OR   integrate x^2"
+                    className="w-full p-3.5 rounded-xl border border-current/20 bg-transparent font-mono text-xs outline-none"
                   />
-                  <div className="flex justify-between items-center">
-                    <span className="text-[10px] text-gray-500">Supports: Matrix Rank, Eigenvalues, Gauss Elimination, LMVT</span>
-                    <button
-                      type="submit"
-                      disabled={isSolving || !solverInput.trim()}
-                      className="px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black text-xs font-black flex items-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
-                    >
-                      {isSolving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Calculator className="w-3.5 h-3.5" />}
-                      <span>{isSolving ? 'Calculating Steps...' : 'Solve with Derivations'}</span>
-                    </button>
-                  </div>
+                  <button
+                    type="submit"
+                    disabled={isSolving || !solverInput.trim()}
+                    className="px-4 py-2 rounded-xl bg-teal-500 text-black text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                  >
+                    {isSolving ? 'Computing with SymPy...' : 'Verify & Solve'}
+                  </button>
                 </form>
-
                 {solverResult && (
-                  <div className={`p-5 rounded-2xl border ${themeClasses.innerPanel} space-y-4 animate-fade-in`}>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-cyan-400" />
-                      <span>Step-by-Step Derivation Output</span>
-                    </h4>
-
-                    <div className="space-y-2">
-                      {solverResult.steps.map((st, sIdx) => (
-                        <div key={sIdx} className="text-xs p-3 rounded-xl bg-white/5 border border-white/5 font-sans leading-relaxed text-gray-200">
-                          <span className="text-cyan-400 font-bold mr-1.5">•</span>
-                          {st}
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                      🎯 Final Computed Answer: {solverResult.finalAns}
-                    </div>
-
-                    {solverResult.tips && (
-                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-start gap-2">
-                        <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                        <div>
-                          <strong className="block text-amber-400 font-bold mb-0.5">Examiner Alert:</strong>
-                          <span>{solverResult.tips}</span>
-                        </div>
-                      </div>
-                    )}
+                  <div className="p-4 rounded-xl border border-current/15 space-y-2 text-xs">
+                    {solverResult.steps.map((st, idx) => <div key={idx}>{st}</div>)}
+                    <div className="p-3 rounded-lg bg-teal-500/15 font-bold">{solverResult.finalAns}</div>
+                    {solverResult.tips && <div className="opacity-75">{solverResult.tips}</div>}
                   </div>
                 )}
               </div>
             )}
 
-            {/* TAB 6: VISUALS & FLOWCHARTS */}
-            {activeTab === 'visuals' && (
-              <div className="space-y-6 animate-fade-in">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className={`text-lg font-bold flex items-center gap-2 ${themeClasses.heading}`}>
-                      <GitFork className="w-5 h-5 text-brand-teal" />
-                      <span>{activeUnit.flowchartTitle || 'Engineering Decision & Solution Pipeline'}</span>
-                    </h3>
-                    <p className="text-xs opacity-80 mt-1">
-                      {activeUnit.diagramExplanation || 'Interactive step-by-step flowchart of the governing principles and algorithms.'}
-                    </p>
-                  </div>
-                  <span className="text-xs px-2.5 py-1 rounded-lg bg-teal-500/20 text-teal-300 border border-teal-500/30 font-bold">
-                    Mermaid Vector
-                  </span>
-                </div>
-
-                {/* Rendered Mermaid Flowchart Box */}
-                <div className={`p-6 rounded-2xl border ${themeClasses.innerPanel} flex justify-center items-center overflow-x-auto min-h-[280px]`}>
-                  <div ref={mermaidRef} className="mermaid-render-container w-full flex justify-center">
-                    {/* SVG generated dynamically by Mermaid.js */}
-                  </div>
-                </div>
-
-                {/* Flowchart Architecture Explainer */}
-                <div className={`p-4 rounded-xl border ${themeClasses.innerPanel} text-xs space-y-2`}>
-                  <h4 className="font-bold text-teal-400 flex items-center gap-1.5">
-                    <Lightbulb className="w-4 h-4" />
-                    <span>How to use this flowchart in Autonomous Exams:</span>
-                  </h4>
-                  <ul className="list-disc pl-5 space-y-1 opacity-90">
-                    <li>Sketch this workflow in your answer sheet during Part-B 10-mark descriptive questions to earn 2 bonus layout marks.</li>
-                    <li>Always identify the decision diamond checks (e.g. rank condition, interval bounds, eigenvalue consistency) first before calculating.</li>
-                    <li>Verify each node systematically during numerical problem solving.</li>
-                  </ul>
-                </div>
+            {/* PRESERVED TOOL 5: FLOWCHARTS */}
+            {activeTool === 'visuals' && (
+              <div className="space-y-4">
+                <h3 className="text-lg font-bold">{activeUnit.flowchartTitle || 'Unit Architecture & Decision Flowchart'}</h3>
+                {activeUnit.flowchart ? (
+                  <div ref={mermaidRef} className="p-4 rounded-xl border border-current/15 flex justify-center overflow-x-auto min-h-[220px]" />
+                ) : (
+                  <p className="text-sm opacity-75">Concept diagrams are embedded directly inside Smart Notes.</p>
+                )}
               </div>
             )}
 
-            {/* TAB 7: STEP-BY-STEP SOLVED PROBLEMS WITH ACTIVE RECALL ACCORDIONS */}
-            {activeTab === 'problems' && (
-              <div className="space-y-6 animate-fade-in">
-                <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                  <div>
-                    <h3 className={`text-lg font-bold flex items-center gap-2 ${themeClasses.heading}`}>
-                      <CheckSquare className="w-5 h-5 text-emerald-400" />
-                      <span>High-Yield Solved Problems & Active Recall</span>
-                    </h3>
-                    <p className="text-xs opacity-80 mt-1">
-                      Try solving the problem first, then click "Reveal Step-by-Step Derivation".
-                    </p>
-                  </div>
-                  <span className="text-xs px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">
-                    Exam Standard
-                  </span>
-                </div>
-
-                {/* Solved Problems List */}
-                {(activeUnit.solvedProblems && activeUnit.solvedProblems.length > 0 ? activeUnit.solvedProblems : [
-                  {
-                    title: `Model Problem: ${activeUnit.topicTitle || activeUnit.title}`,
-                    question: `State the fundamental theorem governing ${activeUnit.topicTitle || activeUnit.title} and apply standard step-by-step calculation.`,
-                    steps: [
-                      'Step 1: Write the primary governing equation with boundary conditions.',
-                      'Step 2: Carry out standard algebraic or calculus transformations.',
-                      'Step 3: Evaluate limits and solve for final parameters.'
-                    ],
-                    solution: 'Final analytical solution matches textbook standard.',
-                    tips: 'Examiner Tip: Write units and equations before substituting numbers.'
-                  }
-                ]).map((prob, pIdx) => {
-                  const isRevealed = !!revealedSolutions[pIdx];
-
+            {/* PRESERVED TOOL 6: SOLVED PROBLEMS */}
+            {activeTool === 'problems' && (
+              <div className="space-y-4">
+                <h3 className="text-lg font-bold">Solved Problems (Active Recall)</h3>
+                {(activeUnit.solvedProblems || []).map((prob, pIdx) => {
+                  const open = !!revealedSolutions[pIdx];
                   return (
-                    <div key={pIdx} className={`p-5 rounded-2xl border ${themeClasses.innerPanel} space-y-4`}>
-                      <div className="flex items-start justify-between gap-3">
-                        <h4 className="font-bold text-sm text-teal-300 flex items-center gap-2">
-                          <span className="w-5 h-5 rounded-md bg-teal-500/20 text-teal-400 flex items-center justify-center text-xs">
-                            {pIdx + 1}
-                          </span>
-                          <span>{prob.title}</span>
-                        </h4>
-                      </div>
-
-                      {/* Question Statement */}
-                      <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 text-xs font-mono text-gray-200 whitespace-pre-wrap leading-relaxed">
-                        <strong className="text-teal-400 block mb-1 font-sans">Question:</strong>
-                        {prob.question}
-                      </div>
-
-                      {/* Reveal Solution Button (Active Recall) */}
-                      <div>
-                        <button
-                          onClick={() => toggleSolution(pIdx)}
-                          className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/30 text-teal-300 flex items-center gap-2 transition-all cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>{isRevealed ? 'Hide Derivation Steps' : 'Reveal Step-by-Step Derivation & Solution'}</span>
-                        </button>
-                      </div>
-
-                      {/* Revealed Steps List */}
-                      {isRevealed && (
-                        <div className="space-y-3 pt-2 animate-fade-in">
-                          <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
-                            Step-by-Step Derivation & Solution:
-                          </span>
-                          <div className="space-y-2">
-                            {prob.steps.map((st, sIdx) => (
-                              <div 
-                                key={sIdx} 
-                                className={`text-xs p-3.5 rounded-xl border font-sans leading-relaxed ${
-                                  readerTheme === 'paper' 
-                                    ? 'bg-slate-50 border-slate-200 text-slate-800' 
-                                    : readerTheme === 'sepia' 
-                                    ? 'bg-[#ebe0c5] border-[#d8c89f] text-[#2b1f11]' 
-                                    : 'bg-white/[0.07] border-white/10 text-gray-100 shadow-sm'
-                                }`}
-                              >
-                                <span className="text-teal-400 font-bold mr-1.5">•</span>
-                                <span className="font-medium">{st}</span>
-                              </div>
-                            ))}
-                          </div>
-
-                          {/* Final Answer Callout */}
-                          <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                            🎯 Final Answer: {prob.solution}
-                          </div>
-
-                          {/* Examiner Tips / Trap Alert */}
-                          {prob.tips && (
-                            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-start gap-2">
-                              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                              <div>
-                                <strong className="block text-amber-400 font-bold mb-0.5">Common Trap / Examiner Insight:</strong>
-                                <span>{prob.tips}</span>
-                              </div>
-                            </div>
-                          )}
+                    <div key={pIdx} className="p-4 rounded-xl border border-current/15 space-y-3 text-xs">
+                      <div className="font-bold text-sm">{pIdx + 1}. {prob.title}</div>
+                      <p className="font-mono whitespace-pre-wrap opacity-90">{prob.question}</p>
+                      <button
+                        type="button"
+                        onClick={() => setRevealedSolutions((p) => ({ ...p, [pIdx]: !p[pIdx] }))}
+                        className="px-3 py-1.5 rounded-lg border border-current/20 font-bold cursor-pointer"
+                      >
+                        {open ? 'Hide Steps' : 'Reveal Derivation Steps'}
+                      </button>
+                      {open && (
+                        <div className="space-y-1.5 pt-2">
+                          {(prob.steps || []).map((s, si) => <div key={si}>• {s}</div>)}
+                          <div className="font-bold pt-1">Answer: {prob.solution}</div>
                         </div>
                       )}
                     </div>
@@ -1570,83 +1267,202 @@ export default function SubjectPage({ subject, onBack, onNavigateBranchSem, user
               </div>
             )}
 
-            {/* TAB 8: AI DEEP SYNTHESIS NOTES */}
-            {activeTab === 'aiNotes' && aiNotesContent[activeUnit.id] && (
-              <div className="space-y-6 animate-fade-in">
-                <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                  <div>
-                    <h3 className={`text-lg font-bold flex items-center gap-2 text-purple-300`}>
-                      <Sparkles className="w-5 h-5 text-purple-400" />
-                      <span>AI Synthesized Textbook Chapter</span>
-                    </h3>
-                    <p className="text-xs opacity-80 mt-1">
-                      Expanded university textbook guide with real-time derivations, Q&A, and practice exercises.
-                    </p>
-                  </div>
-                  <button
-                    onClick={handleGenerateAiNotes}
-                    disabled={isGeneratingAi}
-                    className="px-3 py-1.5 rounded-lg bg-purple-500/20 text-purple-300 hover:bg-purple-500/30 text-xs font-bold flex items-center gap-1.5 border border-purple-500/30 cursor-pointer"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isGeneratingAi ? 'animate-spin' : ''}`} />
-                    <span>Regenerate</span>
-                  </button>
-                </div>
-
-                <div 
-                  className={`p-6 rounded-2xl border ${themeClasses.innerPanel} ${fontClasses} prose prose-invert max-w-none text-gray-200 space-y-4`}
-                  dangerouslySetInnerHTML={{ __html: aiNotesContent[activeUnit.id] }}
-                />
-              </div>
-            )}
-
-            {/* Bottom Next & Previous Chapter Navigation */}
-            <div className="mt-8 pt-6 border-t border-black/10 dark:border-white/10 flex items-center justify-between gap-4 print:hidden no-print">
+            {/* Bottom Previous / Next Unit Navigation */}
+            <div className="mt-10 pt-6 border-t border-current/10 flex items-center justify-between gap-4 print:hidden">
               <button
+                type="button"
                 disabled={selectedUnitIndex === 0}
-                onClick={() => {
-                  setSelectedUnitIndex(prev => Math.max(0, prev - 1));
-                  setActiveTab('notes');
-                }}
-                className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                  selectedUnitIndex === 0
-                    ? 'opacity-30 cursor-not-allowed bg-white/5'
-                    : 'bg-white/10 hover:bg-white/20 text-white'
-                }`}
+                onClick={() => { setSelectedUnitIndex((p) => Math.max(0, p - 1)); setActiveTool('reader'); }}
+                className={`px-4 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-30 ${themeStyles.btn}`}
               >
-                <ChevronLeft className="w-4 h-4" />
-                <span>Previous Chapter</span>
+                <ChevronLeft className="w-4 h-4" /> Previous Unit
               </button>
-
               <button
-                disabled={selectedUnitIndex === units.length - 1}
-                onClick={() => {
-                  setSelectedUnitIndex(prev => Math.min(units.length - 1, prev + 1));
-                  setActiveTab('notes');
-                }}
-                className={`px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                  selectedUnitIndex === units.length - 1
-                    ? 'opacity-30 cursor-not-allowed bg-white/5'
-                    : 'bg-brand-teal text-black hover:scale-105 shadow-lg shadow-brand-teal/20 font-black'
-                }`}
+                type="button"
+                disabled={selectedUnitIndex >= units.length - 1}
+                onClick={() => { setSelectedUnitIndex((p) => Math.min(units.length - 1, p + 1)); setActiveTool('reader'); }}
+                className="px-4 py-2 rounded-xl bg-teal-500 text-black text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-30"
               >
-                <span>Next Chapter</span>
-                <ChevronRight className="w-4 h-4" />
+                Next Unit <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           </div>
         </div>
-
       </div>
 
-      {/* Document Viewer Modal */}
-      {viewerOpen && (
+      {/* Collapsible Floating Chapter & Topic Index Drawer (Replaces Permanent Sidebar) */}
+      {chapterDrawerOpen && (
+        <div className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-xs flex" onClick={() => setChapterDrawerOpen(false)}>
+          <div className="w-80 max-w-[85vw] bg-[#0e1422] border-r border-white/15 h-full p-5 overflow-y-auto space-y-5 text-gray-100" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h3 className="text-sm font-bold text-white">Units &amp; Topic Index</h3>
+              <button type="button" onClick={() => setChapterDrawerOpen(false)} className="text-gray-400 hover:text-white cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Official Units</div>
+              {units.map((u, idx) => (
+                <button
+                  key={u.id || idx}
+                  type="button"
+                  onClick={() => {
+                    setSelectedUnitIndex(idx);
+                    setChapterDrawerOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-colors flex items-center justify-between cursor-pointer ${
+                    idx === selectedUnitIndex ? 'bg-teal-500 text-black font-bold' : 'bg-white/5 hover:bg-white/10 text-gray-200'
+                  }`}
+                >
+                  <span className="truncate">{u.unitNumber}: {u.topicTitle || u.title}</span>
+                  {completedUnits[u.id] && <Check className="w-3.5 h-3.5 shrink-0" />}
+                </button>
+              ))}
+            </div>
+
+            {tableOfContents.length > 0 && (
+              <div className="space-y-1 pt-3 border-t border-white/10">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">Active Unit Headings</div>
+                {tableOfContents.map((h, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => {
+                      setChapterDrawerOpen(false);
+                      setTimeout(() => document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth' }), 60);
+                    }}
+                    className={`block w-full text-left py-1 text-xs text-gray-300 hover:text-teal-300 truncate cursor-pointer ${
+                      h.level === 3 ? 'pl-4 text-[11px] text-gray-400' : 'font-semibold'
+                    }`}
+                  >
+                    {h.text}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Selection Floating Bar */}
+      {selectionBarPos && selectedExcerpt && (
+        <div
+          style={{ top: `${selectionBarPos.top}px`, left: `${selectionBarPos.left}px` }}
+          className="fixed z-[82] bg-[#0e1422] border border-teal-500/40 rounded-xl shadow-2xl px-2 py-1.5 flex items-center gap-1.5 text-xs text-white"
+        >
+          <button
+            type="button"
+            onClick={() => { setAiAssistantOpen(true); setSelectionBarPos(null); }}
+            className="px-2.5 py-1 rounded-lg bg-teal-500 text-black font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3" /> Ask AI Professor
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveHighlight}
+            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 font-semibold cursor-pointer"
+          >
+            Highlight
+          </button>
+          <button
+            type="button"
+            onClick={() => { setErrorModalOpen(true); setSelectionBarPos(null); }}
+            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 font-semibold cursor-pointer"
+          >
+            Report Issue
+          </button>
+        </div>
+      )}
+
+      {/* Selection-Grounded AI Professor Drawer */}
+      <ContextAiAssistant
+        isOpen={aiAssistantOpen}
+        onClose={() => setAiAssistantOpen(false)}
+        selectedText={selectedExcerpt}
+        subject={subject}
+        unit={activeUnit}
+        theme={readerTheme}
+        onOpen3DMentor={onSwitchTab ? () => onSwitchTab('mentor') : undefined}
+      />
+
+      {/* Student Report Academic Error Modal */}
+      {errorModalOpen && (
+        <div className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0e1422] border border-white/15 rounded-2xl w-full max-w-md p-5 space-y-4 text-gray-100">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold flex items-center gap-2">
+                <Flag className="w-4 h-4 text-amber-400" /> Report Academic Error
+              </h3>
+              <button type="button" onClick={() => setErrorModalOpen(false)} className="text-gray-400 hover:text-white cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitErrorReport} className="space-y-3 text-xs">
+              {selectedExcerpt && (
+                <div className="p-2.5 rounded-lg bg-black/40 border border-white/10 italic text-gray-300 line-clamp-3">
+                  &ldquo;{selectedExcerpt}&rdquo;
+                </div>
+              )}
+              <div>
+                <label className="text-gray-400 block mb-1">Issue Category</label>
+                <select
+                  value={errorCategory}
+                  onChange={(e) => setErrorCategory(e.target.value)}
+                  className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-white"
+                >
+                  <option value="factual_or_math">Incorrect Calculation / Theory</option>
+                  <option value="broken_equation">Broken Equation / Formatting</option>
+                  <option value="missing_diagram">Missing or Unclear Diagram</option>
+                  <option value="syllabus_mismatch">Syllabus Coverage Issue</option>
+                  <option value="typo">Typographical Error</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-gray-400 block mb-1">Describe the correction needed</label>
+                <textarea
+                  rows={3}
+                  required
+                  value={errorDescription}
+                  onChange={(e) => setErrorDescription(e.target.value)}
+                  placeholder="Describe the exact equation, unit, or concept error..."
+                  className="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              {errorSubmittedMsg && <div className="text-emerald-400 font-semibold">{errorSubmittedMsg}</div>}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setErrorModalOpen(false)} className="px-4 py-2 rounded-xl bg-white/5 text-gray-300 font-semibold cursor-pointer">Cancel</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-teal-500 text-black font-extrabold cursor-pointer">Submit Report</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Fixed AdvancedDocumentViewerModal prop (`viewingUrl`) */}
+      {viewerOpen && viewingUrl && (
         <AdvancedDocumentViewerModal
           isOpen={viewerOpen}
           onClose={() => setViewerOpen(false)}
-          fileUrl={viewingUrl}
+          viewingUrl={viewingUrl}
           title={viewingTitle}
-          fileType="pdf"
+          subject={subject}
+          user={user}
+        />
+      )}
+
+      {/* Post Notes Modal directly inside active Subject */}
+      {postNotesOpen && (
+        <PostNotesModal
+          isOpen={postNotesOpen}
+          onClose={() => setPostNotesOpen(false)}
+          user={user}
+          subjects={[subject]}
+          initialSubject={subject}
+          initialUnit={activeUnit}
+          onPosted={(saved) => {
+            if (saved) setUnitNoteRecord(saved);
+          }}
         />
       )}
     </div>

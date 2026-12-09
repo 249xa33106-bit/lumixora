@@ -362,11 +362,31 @@ export default function HackathonPitchDeckModal({
 
   // Computed deck data: AI generated if available, otherwise rich domain template
   const deckData = useMemo(() => {
+    if (!hackathon) return null;
     if (aiCustomDeck) return aiCustomDeck;
     return generateHighImpactDeckData(hackathon, projectTitle, trackTheme, techStack);
   }, [aiCustomDeck, hackathon, projectTitle, trackTheme, techStack]);
 
-  if (!hackathon) return null;
+  useEffect(() => {
+    return () => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  // Render Rich Markdown HTML
+  const renderedMarkdownHtml = useMemo(() => {
+    if (!deckData?.fullMarkdown) return '';
+    try {
+      const rawHtml = marked.parse(deckData.fullMarkdown, { gfm: true, breaks: true });
+      return DOMPurify.sanitize(rawHtml);
+    } catch {
+      return deckData.fullMarkdown;
+    }
+  }, [deckData?.fullMarkdown]);
+
+  if (!hackathon || !deckData) return null;
 
   // AI Generation Handler with robust fallback
   const handleGenerateDeck = async () => {
@@ -533,25 +553,6 @@ Output in clean, structured Markdown using this exact format:
       setIsPlayingAudio(true);
     }
   };
-
-  useEffect(() => {
-    return () => {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, []);
-
-  // Render Rich Markdown HTML
-  const renderedMarkdownHtml = useMemo(() => {
-    if (!deckData?.fullMarkdown) return '';
-    try {
-      const rawHtml = marked.parse(deckData.fullMarkdown, { gfm: true, breaks: true });
-      return DOMPurify.sanitize(rawHtml);
-    } catch {
-      return deckData.fullMarkdown;
-    }
-  }, [deckData?.fullMarkdown]);
 
   const activeSlide = deckData.slides[activeSlideIndex] || deckData.slides[0];
   const ActiveSlideIcon = activeSlide.icon || Presentation;

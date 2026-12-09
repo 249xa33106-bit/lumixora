@@ -98,29 +98,6 @@ export const DEFAULT_COLLEGES = [
     description: 'Premier multi-disciplinary university in Rajampet, Andhra Pradesh empowering technical research, incubation, and industry placements.'
   },
   {
-    id: 'bits',
-    name: 'Bheema Institute Of Technology & Science',
-    shortName: 'BITS ADONI',
-    code: 'BITS',
-    domains: ['bitsadoni.ac.in', 'bits.ac.in', 'bits.edu.in', 'bitsadoni.edu.in'],
-    logo: '🏛️',
-    bannerColor: 'from-amber-600 via-orange-600 to-yellow-600',
-    established: '2008',
-    location: 'Adoni, Kurnool dist',
-    studentCount: 3000,
-    maxSeats: 5000,
-    licenseTier: 'pro',
-    licenseStatus: 'active',
-    licenseExpiry: '2027-12-31',
-    contractId: 'LMX-BITS-2026',
-    annualContractValue: '₹99,000',
-    isActive: true,
-    isFeeExempt: false,
-    feeAmount: 10,
-    feeBadge: '⚡ ₹10 One-Time Access Fee',
-    description: 'Premier engineering institution in Adoni, Kurnool district empowering technical talent, AI innovation, and sessional excellence.'
-  },
-  {
     id: 'svce',
     name: 'Sri Venkateshwara College Of Engineering',
     shortName: 'SVCE TIRUPATHI',
@@ -834,7 +811,6 @@ export const getCollegeIdFromUser = (user, customColleges = []) => {
     if (colName.includes('rgukt') || colName.includes('rk valley')) return 'rgukt';
     if (colName.includes('narayana') || colName.includes('nec')) return 'nec';
     if (colName.includes('venkateshwara') || colName.includes('svce')) return 'svce';
-    if (colName.includes('bheema') || colName.includes('bits')) return 'bits';
     if (colName.includes('ashoka')) return 'ashoka';
     if (colName.includes('annamacharya') || colName.includes('rajampet') || colName === 'au') return 'annamacharya';
     if (colName.includes('gprec') || colName.includes('pulla reddy')) return 'gprec';

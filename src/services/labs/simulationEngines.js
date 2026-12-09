@@ -526,3 +526,191 @@ export const ChemistryEDTAEngine = {
   }
 };
 
+/**
+ * 9. COMPUTER SCIENCE & ALGORITHMS ENGINE
+ */
+export const ComputerScienceEngine = {
+  simulateSearch({ target = 44, algorithm = 'binary' }) {
+    const array = [12, 25, 37, 44, 58, 63, 79, 85, 91, 99];
+    let comparisons = 0;
+    let foundIndex = -1;
+    if (algorithm === 'linear') {
+      for (let i = 0; i < array.length; i++) {
+        comparisons++;
+        if (array[i] === target) {
+          foundIndex = i;
+          break;
+        }
+      }
+    } else {
+      let low = 0;
+      let high = array.length - 1;
+      while (low <= high) {
+        comparisons++;
+        const mid = Math.floor((low + high) / 2);
+        if (array[mid] === target) {
+          foundIndex = mid;
+          break;
+        } else if (array[mid] < target) {
+          low = mid + 1;
+        } else {
+          high = mid - 1;
+        }
+      }
+    }
+    return {
+      target,
+      foundIndex,
+      comparisons,
+      algorithm: algorithm === 'linear' ? 'Linear Search' : 'Binary Search',
+      timeComplexity: algorithm === 'linear' ? 'O(N)' : 'O(log N)',
+      isFound: foundIndex !== -1
+    };
+  }
+};
+
+/**
+ * 10. DATABASE SYSTEMS SQL ENGINE
+ */
+export const DatabaseSystemsEngine = {
+  executeRelationalQuery({ queryType = 'JOIN' }) {
+    const plans = {
+      JOIN: {
+        rowsReturned: 6,
+        executionTimeMs: 1.45,
+        queryCost: 12.8,
+        tableScans: 2,
+        joinType: 'Hash Join (students INNER JOIN enrollments)'
+      },
+      AGGREGATE: {
+        rowsReturned: 4,
+        executionTimeMs: 0.92,
+        queryCost: 8.4,
+        tableScans: 1,
+        joinType: 'Aggregate Stream (GROUP BY branch)'
+      },
+      FILTER: {
+        rowsReturned: 5,
+        executionTimeMs: 0.54,
+        queryCost: 4.2,
+        tableScans: 1,
+        joinType: 'Index Range Scan (WHERE cgpa >= 8.5)'
+      }
+    };
+    return plans[queryType] || plans.JOIN;
+  }
+};
+
+/**
+ * 11. MACHINE LEARNING GRADIENT DESCENT ENGINE
+ */
+export const MachineLearningEngine = {
+  simulateGradientDescent({ learningRate = 0.01, epochs = 25 }) {
+    const trueM = 2.0;
+    const trueC = 1.0;
+    const factor = Math.exp(-epochs * learningRate * 8);
+    const currentM = trueM * (1 - factor);
+    const currentC = trueC * (1 - factor);
+    const mseLoss = Math.max(0.012, 12.5 * factor + gaussianNoise(0, 0.005));
+    const rSquared = Math.min(0.998, 1 - (mseLoss / 15.0));
+
+    return {
+      epochs,
+      learningRate,
+      slopeM: parseFloat(currentM.toFixed(3)),
+      interceptC: parseFloat(currentC.toFixed(3)),
+      mseLoss: parseFloat(mseLoss.toFixed(4)),
+      rSquared: parseFloat(rSquared.toFixed(3)),
+      convergenceStatus: epochs > 20 ? 'Optimal Convergence Reached' : 'Training in Progress'
+    };
+  }
+};
+
+/**
+ * 12. CIVIL CONCRETE SLUMP ENGINE
+ */
+export const CivilEngineeringEngine = {
+  evaluateSlump({ waterCementRatio = 0.50 }) {
+    const baseSlump = Math.pow((waterCementRatio - 0.30) / 0.35, 1.8) * 180;
+    const slumpMm = Math.max(5, Math.min(220, Math.round(baseSlump + gaussianNoise(0, 3))));
+
+    let workability = 'Medium';
+    let application = 'Beams, columns and normal reinforced concrete';
+    if (slumpMm < 25) {
+      workability = 'Very Low (0-25 mm)';
+      application = 'Vibrated concrete for roads and pavements';
+    } else if (slumpMm <= 50) {
+      workability = 'Low (25-50 mm)';
+      application = 'Mass concrete foundations, lightly reinforced sections';
+    } else if (slumpMm <= 100) {
+      workability = 'Medium (50-100 mm)';
+      application = 'Normal reinforced slabs, beams, columns (hand placed)';
+    } else if (slumpMm <= 175) {
+      workability = 'High (100-175 mm)';
+      application = 'Pumped concrete, heavily congested reinforcement';
+    } else {
+      workability = 'Collapse (> 175 mm)';
+      application = 'Excessive water; segregation risk! Unacceptable mix.';
+    }
+
+    return {
+      waterCementRatio,
+      slumpMm,
+      workabilityDegree: workability,
+      recommendedApplication: application,
+      compactionFactor: parseFloat((0.78 + (slumpMm / 220) * 0.18).toFixed(2))
+    };
+  }
+};
+
+/**
+ * 13. IOT & SENSORS TELEMETRY ENGINE
+ */
+export const IoTEmbeddedEngine = {
+  measureUltrasonic({ obstacleDistanceCm = 25.0 }) {
+    const d = Math.max(2.0, Math.min(400.0, obstacleDistanceCm));
+    const echoDurationUs = Math.round((2 * d) / 0.0343 + gaussianNoise(0, 10));
+    const calculatedDistance = (echoDurationUs * 0.0343) / 2;
+
+    return {
+      actualDistanceCm: d,
+      echoDurationUs,
+      calculatedDistanceCm: parseFloat(calculatedDistance.toFixed(1)),
+      measurementErrorPct: parseFloat((Math.abs(calculatedDistance - d) / d * 100).toFixed(2)),
+      sensorStatus: d <= 400 ? 'ECHO_ACQUIRED' : 'OUT_OF_RANGE'
+    };
+  }
+};
+
+/**
+ * 14. COMMUNICATION AM/FM MODULATION ENGINE
+ */
+export const CommunicationEngine = {
+  simulateAmplitudeModulation({ messageAmplitude = 2.5, carrierAmplitude = 5.0 }) {
+    const am = Math.max(0.1, messageAmplitude);
+    const ac = Math.max(1.0, carrierAmplitude);
+    const modIndex = parseFloat((am / ac).toFixed(2));
+
+    let condition = 'UNDER_MODULATION (m < 1)';
+    if (Math.abs(modIndex - 1.0) < 0.05) condition = 'CRITICAL 100% MODULATION (m = 1)';
+    else if (modIndex > 1.0) condition = 'OVER_MODULATION (m > 1) - Audio Distortion';
+
+    const vMax = ac * (1 + modIndex);
+    const vMin = ac * Math.max(0, 1 - modIndex);
+    const carrierPower = 0.5 * ac * ac;
+    const totalPower = carrierPower * (1 + (modIndex * modIndex) / 2);
+
+    return {
+      carrierAmplitude: ac,
+      messageAmplitude: am,
+      modulationIndex: modIndex,
+      vMax: parseFloat(vMax.toFixed(2)),
+      vMin: parseFloat(vMin.toFixed(2)),
+      carrierPowerWatts: parseFloat(carrierPower.toFixed(2)),
+      totalPowerWatts: parseFloat(totalPower.toFixed(2)),
+      envelopeCondition: condition
+    };
+  }
+};
+
+

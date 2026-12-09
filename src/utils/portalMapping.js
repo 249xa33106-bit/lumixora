@@ -5,7 +5,10 @@
  */
 
 export const ALL_PORTALS = [
-  // Academics
+  // Academics & Compass
+  { id: 'compass', label: 'Lumixora Compass™ Evolution Engine', category: 'academics', tags: ['compass', 'journey', 'evolution', 'roadmap', 'gps', 'mission', 'all'] },
+  { id: 'foundationverse', label: 'Foundationverse™ Programming Academy', category: 'academics', tags: ['code', 'programming', 'languages', 'c', 'python', 'java', 'cpp', 'academy', 'all'] },
+  { id: 'skill-genome', label: 'Skill Genome™ Dependency Graph', category: 'career', tags: ['skills', 'genome', 'prerequisites', 'dna', 'tree', 'all'] },
   { id: 'dashboard', label: 'Dashboard Home', category: 'academics', tags: ['all', 'foundation'] },
   { id: 'simulations', label: 'Simulation Portal', category: 'academics', tags: ['academics', 'ece', 'eee', 'mech', 'civil', 'visual', 'practical'] },
   { id: 'courses', label: 'All Courses & Diplomas', category: 'academics', tags: ['academics', 'skills', 'certification'] },

@@ -3,25 +3,40 @@ import {
   Search, X, Sparkles, BookOpen, Code, GraduationCap, 
   HelpCircle, Trophy, Briefcase, Mic, Film, Map, 
   ClipboardList, ArrowRight, CornerDownLeft, Clock,
-  Layers, ChevronRight, Hash, Compass, Flame, GitFork, Radio
+  Layers, ChevronRight, Hash, Compass, Flame, GitFork, Radio,
+  Cpu, FileText, Binary, Laptop
 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { isGprecPlacementSubdomain, isAllowedGprecPlacementTab } from '../utils/placementSubdomain';
 
 const SEARCHABLE_PORTALS = [
   { id: 'dashboard', title: 'Dashboard', desc: 'Main academic home, stats & daily roadmap', category: 'General', icon: Sparkles, keywords: ['home', 'overview', 'stats', 'analytics'] },
+  { id: 'student-os', title: 'Lumixora Student OS™', desc: 'Autonomous 4-year engineering evolution engine, mission control & learning DNA', category: 'Intelligence', icon: Compass, badge: 'PRO', keywords: ['student os', 'compass', 'missions', 'roadmap', 'autonomous', 'dna', 'first year', 'evolution'] },
+  { id: 'foundationverse', title: 'Foundationverse™ Academy', desc: 'Zero-to-advanced programming academy with 3D memory visualizer & live compiler', category: 'Coding', icon: Binary, badge: 'ACADEMY', keywords: ['foundationverse', 'c', 'cpp', 'python', 'java', 'rust', 'go', 'sql', 'pointers', 'memory'] },
+  { id: 'skill-genome', title: 'Skill Genome™ 2.0', desc: 'Interactive skill constellation, prerequisites, industry mastery & verification tree', category: 'Intelligence', icon: Cpu, badge: 'GRAPH', keywords: ['skill genome', 'competency', 'mastery', 'prerequisites', 'graph', 'tree'] },
+  { id: 'code-cinema', title: 'CodeCinema™', desc: 'Dual-mentor visual algorithmic cinema & line-by-line animated code execution', category: 'Coding', icon: Film, badge: 'CINEMA', keywords: ['code cinema', 'cinema', 'video', 'algorithms', 'visualizer', 'walkthrough', 'dual mentor'] },
   { id: 'mentor', title: 'Lumina AI — Personal Polymath Mentor', desc: 'Real-time interactive voice & chat mentor expert in singing, dancing, fine art, code & placements', category: 'General', icon: Sparkles, badge: 'NEW', keywords: ['lumina', 'mentor', 'bot', 'singing', 'dancing', 'art', 'voice', 'polymath', 'human', 'interactive'] },
+  { id: 'speakverse', title: 'SpeakVerse™ Fluency Coach', desc: 'Real-time AI voice pronunciation, presentation fluency & HR communication studio', category: 'Career', icon: Mic, badge: 'VOICE', keywords: ['speakverse', 'english', 'communication', 'fluency', 'speaking', 'pronunciation', 'accent'] },
   { id: 'doubts', title: 'Doubt Solver', desc: 'Instant AI & mentor step-by-step LaTeX academic solutions', category: 'Academics', icon: HelpCircle, badge: 'AI 24/7', keywords: ['questions', 'help', 'math', 'derivation', 'homework', 'equations'] },
+  { id: 'boloclass', title: 'BoloClass AI™', desc: 'Interactive live voice & blackboard classroom with personalized teaching mentors', category: 'Academics', icon: GraduationCap, badge: 'CLASS', keywords: ['boloclass', 'classroom', 'blackboard', 'teaching', 'interactive', 'lecture'] },
   { id: 'learning-hub', title: 'Learning & Video Hub', desc: 'Video lectures, enhanced AI study notes & PPTs', category: 'Academics', icon: BookOpen, keywords: ['notes', 'lectures', 'videos', 'courses', 'curriculum'] },
+  { id: 'courses', title: 'Courses & Diplomas Portal', desc: 'Engineering curriculum modules, comprehensive syllabi, video lectures & verified diplomas', category: 'Academics', icon: BookOpen, keywords: ['courses', 'diploma', 'syllabus', 'subjects', 'curriculum', 'degrees'] },
+  { id: 'simulations', title: '3D Simulation Labs', desc: 'Virtual hardware, 3D electronic breadboards, digital logic gates & physics simulators', category: 'Academics', icon: Cpu, badge: '3D LAB', keywords: ['simulation', 'labs', 'circuits', 'breadboard', 'logic gates', 'physics', 'virtual lab'] },
   { id: 'test-portal', title: 'Test & Assessment Portal', desc: 'Practice online tests, quizzes & placement evaluations', category: 'Academics', icon: ClipboardList, keywords: ['exams', 'quizzes', 'mock tests', 'assessments'] },
   { id: 'attendance', title: 'My Attendance', desc: 'Subject-wise class attendance & safety thresholds', category: 'Academics', icon: ClipboardList, keywords: ['bunk', 'classes', 'percentage', 'threshold'] },
   { id: 'coding-practice', title: 'Code Arena & Practice', desc: '30-Day Java/Python track, algorithms & DSA challenges', category: 'Coding', icon: Code, keywords: ['dsa', 'java', 'python', 'leetcode', 'compiler', 'problems'] },
+  { id: 'code-editor', title: 'Cloud Code Studio', desc: 'Full-featured cloud IDE powered by Monaco editor with instant multi-language execution', category: 'Coding', icon: Laptop, keywords: ['code editor', 'ide', 'compiler', 'monaco', 'terminal', 'runner'] },
   { id: 'ai-commander', title: 'AI Placement Commander™', desc: 'Target company readiness, syllabus & recruitment drives', category: 'Career', icon: Briefcase, badge: 'HOT', keywords: ['jobs', 'placements', 'tcs', 'infosys', 'amazon', 'interviews'] },
   { id: 'tech-pulse', title: 'TechPulse™ Live Radar', desc: 'Live tech news, verified jobs, freshers drives, salary hikes & trending tech', category: 'Career', icon: Radio, badge: 'LIVE', keywords: ['news', 'jobs', 'hikes', 'trending', 'salaries', 'hiring', 'tech news', 'freshers'] },
+  { id: 'company-papers', title: 'Company Placement Papers', desc: 'Actual technical & aptitude papers for TCS, Infosys, Amazon, Wipro, Cognizant, Google', category: 'Career', icon: FileText, badge: 'PAPERS', keywords: ['company papers', 'placement papers', 'tcs nqt', 'infosys', 'amazon', 'wipro', 'cognizant', 'previous questions'] },
+  { id: 'previous-papers', title: 'University Exam Vault & Predictor', desc: 'Autonomous college end-sem papers, mid-term questions & high-yield exam predictions', category: 'Academics', icon: FileText, keywords: ['previous papers', 'question bank', 'mid exams', 'end sem', 'jntu', 'autonomous'] },
+  { id: 'aptitude-arena', title: 'Aptitude Arena™', desc: 'Timed quantitative, logical reasoning, and data interpretation sprint assessments', category: 'Career', icon: Trophy, badge: 'SPEED', keywords: ['aptitude', 'quant', 'logical', 'reasoning', 'speed test', 'drills'] },
+  { id: 'resume', title: 'ATS Resume Creator', desc: 'Quantified engineering CV builder with live ATS scoring & recruiter benchmarking', category: 'Career', icon: FileText, badge: 'ATS', keywords: ['resume', 'cv', 'builder', 'ats score', 'latex resume', 'template'] },
   { id: 'interview', title: 'AI Mock Interview Room', desc: 'Real-time voice speech AI technical & HR mock interviews', category: 'Career', icon: Mic, badge: 'Live AI', keywords: ['speech', 'voice', 'mock interview', 'hr', 'technical'] },
   { id: 'certificates', title: 'Proof-of-Skill Badges', desc: 'Verified academic badges & LinkedIn certificates', category: 'Career', icon: Trophy, keywords: ['certs', 'credentials', 'proof', 'linkedin'] },
   { id: 'alumni-referrals', title: 'Alumni & Referrals', desc: 'Connect with verified campus alumni for off-campus jobs', category: 'Career', icon: Briefcase, keywords: ['networking', 'referrals', 'seniors', 'jobs'] },
   { id: 'hackathons', title: 'Hackathons & Internships', desc: 'Curated national hackathons, bounties & paid internships', category: 'Opportunities', icon: Trophy, keywords: ['competitions', 'internships', 'projects', 'prizes'] },
+  { id: 'internships', title: 'Internship Portal & Workspaces', desc: 'Real corporate projects, team collaboration spaces & verified stipended internships', category: 'Opportunities', icon: Briefcase, keywords: ['internships', 'stipend', 'remote work', 'workspace', 'projects'] },
   { id: 'career-roadmap', title: 'Career Roadmap', desc: 'Year-by-year engineering milestones & target skills', category: 'Career', icon: Map, keywords: ['guide', 'steps', 'curriculum', 'plan'] },
 ];
 
@@ -158,7 +173,7 @@ export default function GlobalSearchModal({ isOpen, onClose, onSelectTab }) {
         </div>
 
         <div className="px-4 py-2.5 bg-white/[0.02] border-b border-white/5 flex items-center gap-1.5 overflow-x-auto custom-scrollbar shrink-0">
-          {['All', 'Academics', 'Coding', 'Career', 'Opportunities', 'Doubts'].map(cat => (
+          {['All', 'Intelligence', 'Academics', 'Coding', 'Career', 'Opportunities', 'Doubts'].map(cat => (
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}

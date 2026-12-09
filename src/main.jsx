@@ -22,6 +22,16 @@ if ('serviceWorker' in navigator) {
 
 // Auto-recover from Vite dynamic import chunk mismatch when a new deployment occurs
 if (typeof window !== 'undefined') {
+  const isChunkErrorMsg = (msg) => {
+    const lower = (msg || '').toLowerCase();
+    return (
+      lower.includes('failed to fetch dynamically imported module') ||
+      lower.includes('loading chunk') ||
+      lower.includes('unable to preload css') ||
+      lower.includes('importing a module script failed')
+    );
+  };
+
   const handleChunkMismatch = () => {
     const reloadKey = 'lumixora_chunk_reload_lock';
     const lastReload = sessionStorage.getItem(reloadKey);
@@ -29,27 +39,35 @@ if (typeof window !== 'undefined') {
     if (!lastReload || (now - parseInt(lastReload, 10)) > 15000) {
       sessionStorage.setItem(reloadKey, now.toString());
       console.warn('[Deployment Sync] Chunk mismatch detected. Auto-reloading with latest deployment...');
-      window.location.reload();
+      const doReload = () => window.location.reload();
+      if ('caches' in window) {
+        caches.keys()
+          .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+          .catch(() => {})
+          .finally(doReload);
+      } else {
+        doReload();
+      }
     }
   };
 
-  window.addEventListener('vite:preloadError', (event) => {
-    event?.preventDefault?.();
+  // Do NOT call event.preventDefault() here: preventing default causes Vite's preload helper
+  // to resolve the failed dynamic import to `undefined`, triggering `Cannot read properties of undefined (reading 'default')` in Suspense.
+  window.addEventListener('vite:preloadError', () => {
     handleChunkMismatch();
   });
 
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event?.reason;
-    const msg = (reason?.message || (typeof reason === 'string' ? reason : '') || '').toLowerCase();
-    if (msg.includes('failed to fetch dynamically imported module') || msg.includes('loading chunk')) {
+    const msg = reason?.message || (typeof reason === 'string' ? reason : '');
+    if (isChunkErrorMsg(msg)) {
       event?.preventDefault?.();
       handleChunkMismatch();
     }
   });
 
   window.addEventListener('error', (event) => {
-    const msg = (event?.message || '').toLowerCase();
-    if (msg.includes('failed to fetch dynamically imported module') || msg.includes('loading chunk')) {
+    if (isChunkErrorMsg(event?.message)) {
       event?.preventDefault?.();
       handleChunkMismatch();
     }

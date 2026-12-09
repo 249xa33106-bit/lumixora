@@ -8,7 +8,7 @@ const NotesPlatform = lazy(() => import('./pages/NotesPlatform'));
 const TaskManager = lazy(() => import('./pages/TaskManager'));
 const AuthPortal = lazy(() => import('./pages/AuthPortal'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
-const LearningHub = lazy(() => import('./pages/LearningHub'));
+const LearningHub = lazyWithRetry(() => import('./pages/LearningHub'));
 const ContributeNotes = lazy(() => import('./pages/ContributeNotes'));
 const ContactUs = lazy(() => import('./pages/ContactUs'));
 import { DataProvider } from './context/DataContext';
@@ -85,6 +85,11 @@ const TpoPortalLanding = lazyWithRetry(() => import('./pages/TpoPortalLanding'))
 const CampusPlacementLanding = lazyWithRetry(() => import('./components/CampusPlacementLanding'));
 import CampusPlacementLoginModal from './components/CampusPlacementLoginModal';
 const CampusPlacementCommander = lazyWithRetry(() => import('./pages/CampusPlacementCommander'));
+const LumixoraStudentOsPortal = lazy(() => import('./pages/LumixoraStudentOsPortal'));
+const LumixoraCompassMissionControl = lazy(() => import('./components/compass/LumixoraCompassMissionControl'));
+const FoundationverseAcademy = lazy(() => import('./components/compass/FoundationverseAcademy'));
+const SkillGenomeGraph = lazy(() => import('./components/compass/SkillGenomeGraph'));
+import LumixoraCompassOnboarding from './components/compass/LumixoraCompassOnboarding';
 
 
 // Instant silent Suspense Fallback (Zero loading screen, instant render)
@@ -129,7 +134,7 @@ function App() {
       if (window.location.hash) {
         const hash = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase().split('/')[0];
         if (['verify', 'verify-cert', 'cert-verify', 'credential-verify'].includes(hash)) return 'verify';
-        if (['previous-papers', 'company-papers', 'papers', 'code-cinema', 'cinema', 'speakverse', 'tech-pulse', 'tech-news', 'jobs-radar', 'tech-radar', 'interview', 'coding-practice', 'code-editor', 'resume', 'courses', 'boloclass', 'notes', 'learning-hub', 'videos', 'video-lectures', 'video-portal', 'hackathons', 'simulations', 'test-portal', 'future-twin', 'career-roadmap', 'internships', 'intern-portal', 'student-offers', 'clubs', 'marketplace', 'ai-commander', 'contact', 'mentor', 'personal-mentor', 'lumina', 'report-bug', 'team-workspace', 'our-team'].includes(hash)) return hash;
+        if (['student-os', 'compass', 'foundationverse', 'skill-genome', 'previous-papers', 'company-papers', 'papers', 'code-cinema', 'cinema', 'speakverse', 'tech-pulse', 'tech-news', 'jobs-radar', 'tech-radar', 'interview', 'coding-practice', 'code-editor', 'resume', 'courses', 'boloclass', 'notes', 'learning-hub', 'videos', 'video-lectures', 'video-portal', 'hackathons', 'simulations', 'test-portal', 'future-twin', 'career-roadmap', 'internships', 'intern-portal', 'student-offers', 'clubs', 'marketplace', 'ai-commander', 'contact', 'mentor', 'personal-mentor', 'lumina', 'report-bug', 'team-workspace', 'our-team'].includes(hash)) return hash;
       }
     }
     return 'dashboard';
@@ -553,14 +558,15 @@ function App() {
   // Allow re-opening tour on demand from Dashboard or Profile
   useEffect(() => {
     const handleOpenTourEvent = () => setShowTour(true);
+    const handleOpenOnboardingEvent = () => setShowOnboarding(true);
     const handleOpenTjEvent = () => setShowTomAndJerryIntro(true);
     window.addEventListener('lumixora_open_tour', handleOpenTourEvent);
-    window.addEventListener('lumixora_open_onboarding', handleOpenTourEvent);
+    window.addEventListener('lumixora_open_onboarding', handleOpenOnboardingEvent);
     window.addEventListener('lumixora_open_tom_and_jerry_intro', handleOpenTjEvent);
     window.addEventListener('lumixora_open_journey_video', handleOpenTjEvent);
     return () => {
       window.removeEventListener('lumixora_open_tour', handleOpenTourEvent);
-      window.removeEventListener('lumixora_open_onboarding', handleOpenTourEvent);
+      window.removeEventListener('lumixora_open_onboarding', handleOpenOnboardingEvent);
       window.removeEventListener('lumixora_open_tom_and_jerry_intro', handleOpenTjEvent);
       window.removeEventListener('lumixora_open_journey_video', handleOpenTjEvent);
     };
@@ -1457,6 +1463,23 @@ function App() {
       case 'alumni-bridge':
       case 'referrals':
         return <AlumniReferralBridge user={user} setActiveTab={handleTabChange} />;
+      case 'compass':
+      case 'evolution':
+      case 'mission-control':
+      case 'journey':
+      case 'my-journey':
+      case 'student-os':
+        return <LumixoraStudentOsPortal user={user} setActiveTab={handleTabChange} onOpenOnboarding={() => setShowOnboarding(true)} />;
+      case 'foundationverse':
+      case 'programming-academy':
+      case 'academy':
+      case 'code-academy':
+        return <FoundationverseAcademy user={user} setActiveTab={handleTabChange} />;
+      case 'skill-genome':
+      case 'genome':
+      case 'skills-graph':
+      case 'skill-graph':
+        return <SkillGenomeGraph user={user} setActiveTab={handleTabChange} />;
       case 'ai-commander':
       case 'placement-commander':
       case 'future-twin':
@@ -2205,11 +2228,11 @@ function App() {
               <PlatformTourModal isOpen={showTour} onClose={handleCloseTour} onNavigateTab={handleTabChange} user={user} />
             )}
             {!isGprecPlacementSubdomain(user) && !isCampusSubdomain() && (
-              <StudentOnboardingModal
+              <LumixoraCompassOnboarding
                 isOpen={showOnboarding}
                 onClose={() => handleDismissOnboarding()}
                 user={user}
-                onSavePreferences={(prefs) => handleDismissOnboarding(prefs)}
+                onComplete={(prefs) => handleDismissOnboarding(prefs)}
               />
             )}
           </DataProvider>

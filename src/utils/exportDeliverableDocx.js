@@ -154,92 +154,56 @@ function xmlTable(rows, colWidths, headerRow = true, headerHex = '0E847B') {
 export function buildDeliverableDocxBytes(docData, accentHex = '#0E847B', darkHex = '#071C20') {
   const hAccent = accentHex.replace('#', '');
   const hDark = darkHex.replace('#', '');
+  const taskName = docData.taskName || docData.missionTitle || 'Weekly Sprint Deliverable';
+  const taskNum = docData.taskNumber || 'Task #01';
 
   const parts = [
     `<w:tbl><w:tblPr><w:tblW w:w="9600" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9600"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9600" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${hDark}"/><w:tcMar><w:top w:w="160" w:type="dxa"/><w:bottom w:w="160" w:type="dxa"/><w:left w:w="220" w:type="dxa"/><w:right w:w="220" w:type="dxa"/></w:tcMar></w:tcPr>` +
-      xmlPara('LUMIXORA NEXUS INNOVATION & ENGINEERING WORKPLACE', { bold: true, size: 18, color: '5EEAD4', before: 0, after: 30 }) +
-      xmlPara('OFFICIAL INTERN DELIVERABLE SUBMISSION', { bold: true, size: 30, color: 'F8FAFC', before: 0, after: 50 }) +
-      xmlPara(`${docData.missionTitle || 'Weekly Sprint Deliverable'}  •  ${docData.sprintWeek || 'Week 01'}`, { bold: true, size: 21, color: 'FDE68A', before: 0, after: 0 }) +
+      xmlPara('LUMIXORA TECHNOLOGIES • OFFICIAL INTERN DELIVERABLE', { bold: true, size: 18, color: '5EEAD4', before: 0, after: 30 }) +
+      xmlPara(taskName, { bold: true, size: 28, color: 'F8FAFC', before: 0, after: 50 }) +
+      xmlPara(`${taskNum}  •  ${docData.department || 'Engineering Track'}  •  ${docData.sprintWeek || 'Week 01'}`, { bold: true, size: 20, color: 'FDE68A', before: 0, after: 0 }) +
       '</w:tc></w:tr></w:tbl>',
 
-    xmlSectionHeading('01', 'INTERN & SPRINT METADATA', hAccent),
+    xmlSectionHeading('01', 'TASK & INTERN DETAILS', hAccent),
     xmlTable([
-      ['Intern Full Name', docData.internName || ''],
-      ['Official Intern ID', docData.internId || ''],
-      ['Institution', docData.college || ''],
-      ['Department Track', docData.department || ''],
-      ['Sprint Week', docData.sprintWeek || 'Week 01'],
+      ['Task Number', taskNum],
+      ['Task Name', taskName],
+      ['Department', docData.department || ''],
+      ['Intern Name', `${docData.internName || ''}${docData.internId ? ` (${docData.internId})` : ''}`],
       ['Submission Date', docData.submissionDate || ''],
+      ['Due Date', docData.dueDate || 'Sprint End'],
       ['Evaluation Desk', docData.reviewer || 'Founder Shaik Sowban'],
     ], [3200, 6400], false, hAccent),
 
-    xmlSectionHeading('02', 'TASK OBJECTIVE & EXECUTIVE SUMMARY', hAccent),
-    xmlPara('Assigned Scope & Objective:', { bold: true, size: 20, color: '0F172A', before: 60, after: 30 }),
-    xmlPara(docData.problemStatement || '', { size: 20, color: '334155', before: 0, after: 60 }),
-    ...(docData.deliverablesExpected
-      ? [
-          xmlPara('Deliverable Expected:', { bold: true, size: 19, color: '0F172A', before: 20, after: 20 }),
-          xmlPara(docData.deliverablesExpected, { size: 19, color: '334155', before: 0, after: 70 }),
-        ]
-      : []),
-    xmlPara('Executive Summary of Work Delivered:', { bold: true, size: 20, color: '0F172A', before: 40, after: 30 }),
-    xmlPara(docData.executiveSummary || '', { size: 20, color: '334155', before: 0, after: 80 }),
+    xmlSectionHeading('02', 'WHAT WAS DONE', hAccent),
+    xmlPara(docData.whatTheyDid || '', { size: 20, color: '1E293B', before: 40, after: 80 }),
 
-    xmlSectionHeading('03', 'EXECUTION METHODOLOGY, SCOPE & TOOLS', hAccent),
-    xmlTable([
-      ['Dimension', 'Details'],
-      ['Modules / Focus Areas', docData.scopeCovered || ''],
-      ['Tools & Stack Used', docData.toolsUsed || ''],
-      ['Execution Steps', docData.executionSteps || ''],
-      ['Findings / Edge Cases', docData.blockersNotes || ''],
-    ], [2800, 6800], true, hAccent),
+    xmlSectionHeading('03', 'WHERE IT WAS DONE', hAccent),
+    xmlPara(docData.whereTheyDid || '', { size: 20, color: '1E293B', before: 40, after: 80 }),
 
-    xmlSectionHeading('04', String(docData.section3Title || 'VERIFICATION LEDGER & DELIVERABLE METRICS').toUpperCase(), hAccent),
+    xmlSectionHeading('04', 'PROOF OF WORK', hAccent),
+    xmlPara(docData.proofOfWork || '', { size: 20, color: '1E293B', before: 40, after: 80 }),
+
+    xmlSectionHeading('05', 'LINKS OF RESEARCH', hAccent),
+    xmlPara(docData.researchLinks || 'N/A', { size: 19, color: '334155', before: 40, after: 80 }),
+
+    xmlSectionHeading('06', 'LINKS OF WORKS (GITHUB, DRIVE & DEMO)', hAccent),
     xmlTable([
-      [
-        '#',
-        (docData.tableHeaders && docData.tableHeaders[0]) || 'Item / Test Scenario',
-        (docData.tableHeaders && docData.tableHeaders[1]) || 'Expected Criteria',
-        (docData.tableHeaders && docData.tableHeaders[2]) || 'Observed Output / Evidence',
-        (docData.tableHeaders && docData.tableHeaders[3]) || 'Status',
-      ],
-      ...(docData.ledgerRows || []).map((r, i) => [
-        String(i + 1).padStart(2, '0'),
-        r.item || '',
-        r.expected || '',
-        r.observed || '',
-        r.status || 'Pass'
-      ])
-    ], [600, 2400, 2400, 2900, 1300], true, hAccent),
+      ['GitHub Link (Repo / PR / Commit)', docData.githubLink || 'N/A'],
+      ['Google Drive Link', docData.driveLink || 'N/A'],
+      ['Other Work Links', docData.otherWorkLinks || 'N/A'],
+    ], [3400, 6200], false, hAccent),
+
+    xmlPara(docData.attestationText || '', { italic: true, size: 19, color: '334155', before: 100, after: 60, bg: 'F8FAFC' }),
+    xmlTable([
+      ['Intern Sign-Off', docData.signatureName || docData.internName || '', 'Submission Date', docData.submissionDate || '']
+    ], [2200, 3400, 2000, 2000], false, hAccent),
+
+    xmlSectionHeading('OFFICIAL', 'FOUNDER EVALUATION (FOR EVALUATION DESK)', hAccent),
+    xmlTable([
+      ['Reviewer', docData.reviewer || 'Founder & Chief Architect — Shaik Sowban', 'Score (/100)', '_____ / 100'],
+    ], [2200, 4200, 1600, 1600], false, hAccent)
   ];
-
-  if (Array.isArray(docData.keyFindings) && docData.keyFindings.length > 0) {
-    parts.push(xmlSectionHeading('05', 'KEY FINDINGS & ACTIONABLE RECOMMENDATIONS', hAccent));
-    docData.keyFindings.forEach((f, idx) => {
-      parts.push(xmlPara(`${idx + 1}. ${f}`, { size: 20, color: '1E293B', before: 20, after: 45 }));
-    });
-  }
-
-  parts.push(xmlSectionHeading(Array.isArray(docData.keyFindings) && docData.keyFindings.length > 0 ? '06' : '05', 'ARTIFACT LINKS & AUTHENTICITY ATTESTATION', hAccent));
-  parts.push(xmlTable([
-    ['Google Drive PDF Link', docData.driveLink || '[Paste Drive link with Anyone with link -> Viewer]'],
-    ['GitHub Repo / Commit / PR', docData.githubLink || 'N/A'],
-    ['Supporting Proof (Figma / Loom)', docData.supportingLink || 'N/A'],
-  ], [3400, 6200], false, hAccent));
-
-  parts.push(xmlPara(docData.attestationText || '', { italic: true, size: 19, color: '334155', before: 100, after: 60, bg: 'F8FAFC' }));
-  parts.push(xmlTable([
-    ['Intern Sign-Off', docData.signatureName || docData.internName || '', 'Submission Date', docData.submissionDate || '']
-  ], [2200, 3400, 2000, 2000], false, hAccent));
-
-  parts.push(xmlSectionHeading('OFFICIAL', 'FOUNDER EVALUATION RUBRIC (FOR EVALUATION DESK)', hAccent));
-  parts.push(xmlTable([
-    ['Criterion', 'Weight', 'Score (/100)', 'Founder Notes'],
-    ['Technical & Domain Rigor', '35%', '[Pending]', '[ — ]'],
-    ['Analytical Polish & Evidence', '30%', '[Pending]', '[ — ]'],
-    ['Sprint Speed & Adherence', '20%', '[Pending]', '[ — ]'],
-    ['Originality & Readiness', '15%', '[Pending]', '[ — ]'],
-  ], [3200, 1400, 1600, 3400], true, hAccent));
 
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${parts.join('')}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
 

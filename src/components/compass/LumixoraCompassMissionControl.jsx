@@ -39,10 +39,14 @@ const PRIMARY_PILLARS = [
   { id: 'campus', label: 'Campus', icon: Calendar }
 ];
 
-export default function LumixoraCompassMissionControl({ user, setActiveTab }) {
+export default function LumixoraCompassMissionControl({ user, setActiveTab, initialPillar = 'today' }) {
   const { addToast } = useToast();
 
-  const [activePillar, setActivePillar] = useState('today');
+  const [activePillar, setActivePillar] = useState(initialPillar);
+
+  useEffect(() => {
+    if (initialPillar) setActivePillar(initialPillar);
+  }, [initialPillar]);
   const [profile, setProfile] = useState(() => {
     try {
       if (typeof getStoredCompassProfile === 'function') {

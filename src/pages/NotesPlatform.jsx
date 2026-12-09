@@ -20,12 +20,13 @@ import { ALL_CURATED_NOTES } from '../data/allCuratedNotes';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 mermaid.initialize({ startOnLoad: false, theme: 'dark' });
 
-export default function NotesPlatform({ user, setActiveTab }) {
+export default function NotesPlatform({ user, setActiveTab, initialBranch, initialSem }) {
   // ── All state hooks first ──────────────────────────────────────────
   const [subPortal, setSubPortal] = useState('semester'); // 'semester' | 'company_drives'
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterBranch, setFilterBranch] = useState('All');
-  const [filterSem, setFilterSem] = useState('All');
+  const [filterBranch, setFilterBranch] = useState(initialBranch || 'All');
+  const [filterSem, setFilterSem] = useState(initialSem || 'All');
+  const [resourceTypeFilter, setResourceTypeFilter] = useState('all'); // 'all' | 'notes' | 'papers'
   const [viewMode, setViewMode] = useState('library');
   const [showEnhancer, setShowEnhancer] = useState(false);
   const [activeNoteForEnhance, setActiveNoteForEnhance] = useState(null);
@@ -465,8 +466,14 @@ export default function NotesPlatform({ user, setActiveTab }) {
       || noteSem === filterSem
       || (n.semestersApplicable && n.semestersApplicable.includes(filterSem))
       || (n.semester && n.semester === filterSem);
-    
-    return matchesSearch && matchesBranch && matchesSem;
+
+    const isPaper = /paper|mid|end\s*sem|pyq|question/i.test(`${n.title || ''} ${n.unit || ''} ${n.category || ''} ${n.type || ''}`);
+    const matchesResourceType =
+      resourceTypeFilter === 'all' ||
+      (resourceTypeFilter === 'papers' && isPaper) ||
+      (resourceTypeFilter === 'notes' && !isPaper);
+
+    return matchesSearch && matchesBranch && matchesSem && matchesResourceType;
   });
 
   return (
@@ -529,6 +536,26 @@ export default function NotesPlatform({ user, setActiveTab }) {
                     </button>
                   </div>
                 )}
+
+                {/* Notes vs Question Papers Filter */}
+                <div className="flex bg-black/40 p-1 rounded-xl border border-white/10">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'notes', label: 'Notes' },
+                    { id: 'papers', label: 'Question Papers' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setResourceTypeFilter(opt.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        resourceTypeFilter === opt.id ? 'bg-teal-500 text-black shadow-md' : 'text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
 
                 {/* Branch Select Dropdown */}
                 <div className="flex items-center gap-1.5 bg-black/40 border border-white/10 px-3 py-2 rounded-xl shadow-xs">

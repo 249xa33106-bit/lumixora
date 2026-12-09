@@ -6,17 +6,24 @@ import {
   Megaphone, Send, X, Trash2, Pin, ShieldCheck, ChevronRight
 } from 'lucide-react';
 import realInternsData from '../../data/realInternsBatch01.json';
+import {
+  saveDepartmentDirectiveToDb,
+  deleteDepartmentDirectiveFromDb,
+  subscribeToDepartmentDirectives
+} from '../../services/internTasksService';
 
 export default function NexusDepartmentWorkspace({
   session,
   activeRole,
   onNavigateTab,
-  isFounder = false
+  isFounder = false,
+  internRoster
 }) {
   const [activeToolTab, setActiveToolTab] = useState('tool_primary');
   
-  // Real Batch 01 cohort members in this department
-  const departmentMembers = realInternsData.filter(i => 
+  // Real Batch 01 cohort members in this department (respects Founder edits/deletions)
+  const sourceRoster = Array.isArray(internRoster) ? internRoster : realInternsData;
+  const departmentMembers = sourceRoster.filter(i => 
     i.roleId === activeRole?.id || 
     (activeRole?.id === 'marketing' && (i.roleTitle || '').toLowerCase().includes('marketing')) ||
     (activeRole?.id === 'research' && (i.roleTitle || '').toLowerCase().includes('research')) ||
@@ -34,6 +41,16 @@ export default function NexusDepartmentWorkspace({
     } catch (_) {}
     return [];
   });
+
+  // Real-time Firestore sync for Department Directives
+  useEffect(() => {
+    const unsub = subscribeToDepartmentDirectives((cloudDirectives) => {
+      setAnnouncements(cloudDirectives);
+    });
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
 
   // Filter announcements for current department
   const currentDeptAnnouncements = useMemo(() => {
@@ -58,7 +75,7 @@ export default function NexusDepartmentWorkspace({
     priority: 'Sprint Directive'
   });
 
-  const handlePostDirective = (e) => {
+  const handlePostDirective = async (e) => {
     e.preventDefault();
     if (!postForm.title.trim() || !postForm.content.trim()) return;
 
@@ -92,15 +109,18 @@ export default function NexusDepartmentWorkspace({
       content: '',
       priority: 'Sprint Directive'
     });
+
+    await saveDepartmentDirectiveToDb(newDirective);
   };
 
-  const handleDeleteDirective = (id) => {
+  const handleDeleteDirective = async (id) => {
     if (window.confirm('Delete this directive?')) {
       const updated = announcements.filter(a => a.id !== id);
       setAnnouncements(updated);
       try {
         localStorage.setItem('lumixora_department_announcements', JSON.stringify(updated));
       } catch (_) {}
+      await deleteDepartmentDirectiveFromDb(id);
     }
   };
 

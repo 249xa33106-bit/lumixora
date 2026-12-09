@@ -4,7 +4,16 @@
 export const isFounderEmail = (email) => {
   if (!email || typeof email !== 'string') return false;
   const lower = email.toLowerCase().trim();
-  return lower === 'founder@lumixora.com'  ;
+  return (
+    lower === 'founder@lumixora.com' ||
+    lower === 'founder@lumixora.in' ||
+    lower === '249xa33106@gprec.ac.in' ||
+    lower === '249xa33106' ||
+    lower === '249xa33106@gmail.com' ||
+    lower.includes('sowban') ||
+    lower === 'founder' ||
+    lower === 'lmx-founder'
+  );
 };
 
 export const cleanScholarName = (str, fallback = 'Scholar') => {
