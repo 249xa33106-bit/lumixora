@@ -1112,77 +1112,61 @@ Analyze this code and return ONLY a valid JSON object:
   return (
     <div className="space-y-4 animate-fade-in pb-24 text-left">
 
-      {/* HERO BANNER - COMPACT VYOMRA PLACEMENT TWIN COMMANDER */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0b0e1b] via-[#14182f] to-[#0a0c16] px-4 py-3.5 sm:px-5 sm:py-4 border border-white/10 shadow-lg">
-        <div className="absolute top-0 right-0 w-56 h-56 bg-gradient-to-bl from-blue-600/15 via-purple-600/10 to-transparent rounded-full blur-2xl pointer-events-none"></div>
+      {/* HERO BANNER - SLEEK VYOMRA PLACEMENT TWIN HEADER */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0b0e1b] via-[#14182f] to-[#0a0c16] px-4 py-3 sm:px-5 sm:py-3.5 border border-white/10 shadow-lg">
+        <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-blue-600/15 via-purple-600/10 to-transparent rounded-full blur-2xl pointer-events-none"></div>
 
-        <div className="relative z-10 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 mb-1">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-400 text-[10px] font-black tracking-widest uppercase">
-                <Cpu className="w-3 h-3 text-blue-400" />
-                <span>VYOMRA PLACEMENT TWIN™</span>
-              </span>
-              <span className="text-[11px] text-gray-400 font-medium hidden sm:inline">
-                Monitors your Placement Twin &amp; prioritizes today&apos;s highest-impact work
-              </span>
-            </div>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-black text-white tracking-tight leading-snug">
+        <div className="relative z-10 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-400 text-[10px] font-black tracking-widest uppercase shrink-0">
+              <Cpu className="w-3 h-3 text-blue-400" />
+              <span>VYOMRA PLACEMENT TWIN™</span>
+            </span>
+            <h1 className="text-base sm:text-lg md:text-xl font-black text-white tracking-tight">
               One AI. Your Entire <span className="bg-gradient-to-r from-blue-400 via-purple-400 to-emerald-400 bg-clip-text text-transparent">Placement War</span>
             </h1>
-            <p className="text-gray-400 mt-0.5 text-xs font-medium sm:hidden">
-              Monitors your Placement Twin and decides what to master today.
-            </p>
           </div>
 
-          {/* Compact Target Role Badge & Recalibrate */}
-          <div className="flex items-center gap-3 bg-black/50 backdrop-blur-xl px-3 py-2 rounded-xl border border-white/10 shadow-md shrink-0">
-            <div>
-              <span className="text-[9px] text-gray-400 font-bold uppercase tracking-widest block leading-none">Active Target Role</span>
-              <span className="text-xs font-extrabold text-blue-400 block mt-0.5">{targetRoleObj.name}</span>
-              <span className="text-[11px] text-emerald-400 block font-bold leading-tight">{targetPackage} • {timelineMonths} Mo Timeline</span>
+          {/* Right Control Cluster: Target Role + Cross-Portal Bridges */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 bg-black/50 px-3 py-1.5 rounded-xl border border-white/10">
+              <div className="flex items-center gap-2 text-[11px]">
+                <span className="font-extrabold text-blue-400">{targetRoleObj.name}</span>
+                <span className="text-gray-600">&bull;</span>
+                <span className="text-emerald-400 font-bold">{targetPackage} &bull; {timelineMonths} Mo</span>
+              </div>
+              <button
+                onClick={() => setShowOnboardingModal(true)}
+                className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold border border-white/10 cursor-pointer"
+              >
+                Recalibrate
+              </button>
             </div>
+
             <button
-              onClick={() => setShowOnboardingModal(true)}
-              className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold border border-white/10 cursor-pointer"
+              type="button"
+              onClick={() => setActiveTab && setActiveTab('speakverse')}
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+              title="Launch SpeakVerse AI Group Discussion & Debates"
             >
-              Recalibrate
+              <Mic className="w-3 h-3 text-emerald-400" />
+              <span>SpeakVerse GD</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab && setActiveTab('coding-practice')}
+              className="px-2.5 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+              title="Open Code Arena & DSA Lab"
+            >
+              <Code className="w-3 h-3 text-cyan-400" />
+              <span>Code Arena</span>
             </button>
           </div>
         </div>
 
         {/* PLACEMENT OS NAVIGATION TABS */}
-        <div className="relative z-10 mt-3 pt-2.5 border-t border-white/10 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 font-mono flex items-center gap-1.5">
-              <Compass className="w-3 h-3 text-blue-400" />
-              <span>Placement Preparation Journey</span>
-            </span>
-
-            {/* Quick Flow Bridge to SpeakVerse & Coding */}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setActiveTab && setActiveTab('speakverse')}
-                className="px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer active:scale-95"
-                title="Launch SpeakVerse AI Group Discussion & Debates"
-              >
-                <Mic className="w-3 h-3 text-emerald-400" />
-                <span>SpeakVerse GD Arena</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab && setActiveTab('coding-practice')}
-                className="px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer active:scale-95"
-                title="Open Code Arena & DSA Lab"
-              >
-                <Code className="w-3 h-3 text-cyan-400" />
-                <span>Code Arena & DSA</span>
-              </button>
-            </div>
-          </div>
-
+        <div className="relative z-10 mt-2.5 pt-2.5 border-t border-white/10">
           <div className="flex flex-wrap gap-1.5">
           {[
             { id: 'overview', label: '📊 Twin Overview', icon: BarChart2 },
@@ -1204,7 +1188,7 @@ Analyze this code and return ONLY a valid JSON object:
             <button
               key={m.id}
               onClick={() => setActiveModule(m.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer border ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer border whitespace-nowrap ${
                 activeModule === m.id
                   ? 'bg-gradient-to-r from-blue-600 to-purple-600 border-white/30 text-white shadow-sm'
                   : 'bg-black/40 border-white/10 text-gray-400 hover:text-white hover:bg-white/5'
@@ -1219,19 +1203,19 @@ Analyze this code and return ONLY a valid JSON object:
 
       {/* MODULE 1: TWIN OVERVIEW DASHBOARD */}
       {activeModule === 'overview' && (
-        <div className="space-y-6 animate-fade-in">
+        <div className="space-y-4 animate-fade-in">
           {/* Main Hero Readiness Card */}
-          <div className="glass-panel p-6 md:p-8 rounded-3xl border border-white/10 bg-black/40 flex flex-col md:flex-row justify-between items-center gap-6">
-            <div className="space-y-3 max-w-xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-black uppercase">
+          <div className="glass-panel p-5 md:p-6 rounded-2xl border border-white/10 bg-black/40 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-5">
+            <div className="space-y-2.5 flex-1 min-w-0">
+              <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-black uppercase tracking-wider">
                 ⚡ Placement Twin Telemetry Engine
               </div>
-              <h2 className="text-3xl font-black text-white">Overall Placement Readiness: <span className="text-emerald-400">{overallReadiness}%</span></h2>
+              <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">Overall Placement Readiness: <span className="text-emerald-400">{overallReadiness}%</span></h2>
               <p className="text-xs text-gray-300 font-medium">
-                Target Role: <strong className="text-white">{targetRoleObj.name}</strong> • Target Companies: <strong className="text-blue-300">{targetCompaniesText}</strong> • Timeline: <strong className="text-purple-300">{timelineMonths} Months</strong>
+                Target Role: <strong className="text-white">{targetRoleObj.name}</strong> &bull; Target Companies: <strong className="text-blue-300">{targetCompaniesText}</strong> &bull; Timeline: <strong className="text-purple-300">{timelineMonths} Months</strong>
               </p>
               {/* Dynamic AI Bottleneck Banner */}
-              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-200 font-bold flex items-center gap-2">
+              <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-200 font-bold flex items-center gap-2 max-w-3xl">
                 <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>
                   AI Root Bottleneck: {
@@ -1249,17 +1233,17 @@ Analyze this code and return ONLY a valid JSON object:
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
               <button
                 onClick={() => setActiveModule('daily_mission')}
-                className="px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-black text-xs hover:opacity-90 cursor-pointer shadow-xl flex items-center gap-2"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-black text-xs hover:opacity-90 cursor-pointer shadow-lg flex items-center gap-2 whitespace-nowrap"
               >
                 <span>IMPROVE MY READINESS</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setActiveModule('company_sim')}
-                className="px-6 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-extrabold text-xs cursor-pointer border border-white/10 flex items-center gap-2"
+                className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-extrabold text-xs cursor-pointer border border-white/10 flex items-center gap-2 whitespace-nowrap"
               >
                 <Flame className="w-4 h-4 text-amber-400" />
                 <span>SIMULATE MY PLACEMENT</span>
@@ -1288,34 +1272,34 @@ Analyze this code and return ONLY a valid JSON object:
             const sortedMin = [...valid].sort((a, b) => a.score - b.score)[0] || { name: 'None', score: 0 };
 
             return (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                <div className="p-5 rounded-2xl bg-black/40 border border-white/10 space-y-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-1">
                   <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">Strongest Skill</span>
-                  <h4 className="text-lg font-black text-emerald-400">{isUnassessed ? 'Not Assessed Yet' : sortedMax.name}</h4>
+                  <h4 className="text-base sm:text-[17px] font-black text-emerald-400">{isUnassessed ? 'Not Assessed Yet' : sortedMax.name}</h4>
                   <span className="text-xs text-gray-400 block font-bold">{isUnassessed ? 'Complete 1 Test to Rank' : `${sortedMax.score}% Score`}</span>
                 </div>
 
-                <div className="p-5 rounded-2xl bg-black/40 border border-red-500/30 space-y-1">
+                <div className="p-4 rounded-2xl bg-black/40 border border-red-500/25 space-y-1">
                   <span className="text-[10px] text-red-400 font-bold uppercase tracking-wider block">Biggest Weakness</span>
-                  <h4 className="text-lg font-black text-red-400">{isUnassessed ? 'Unassessed' : sortedMin.name}</h4>
+                  <h4 className="text-base sm:text-[17px] font-black text-red-400">{isUnassessed ? 'Unassessed' : sortedMin.name}</h4>
                   <span className="text-xs text-gray-300 block font-bold">{isUnassessed ? '0% Assessment Data' : `${sortedMin.score}% Score • Needs Focus`}</span>
                 </div>
 
-                <div className="p-5 rounded-2xl bg-black/40 border border-amber-500/30 space-y-1">
+                <div className="p-4 rounded-2xl bg-black/40 border border-amber-500/25 space-y-1">
                   <span className="text-[10px] text-amber-400 font-bold uppercase tracking-wider block">Highest Rejection Risk</span>
-                  <h4 className="text-lg font-black text-amber-400">{isUnassessed ? 'No Assessment Data' : (sortedMin.score < 50 ? sortedMin.name : 'Low Risk')}</h4>
+                  <h4 className="text-base sm:text-[17px] font-black text-amber-400">{isUnassessed ? 'No Assessment Data' : (sortedMin.score < 50 ? sortedMin.name : 'Low Risk')}</h4>
                   <span className="text-xs text-gray-300 block font-bold">{isUnassessed ? 'Take First Assessment' : (sortedMin.score < 50 ? `${sortedMin.score}% Score • Action Needed` : 'On Track')}</span>
                 </div>
 
-                <div className="p-5 rounded-2xl bg-black/40 border border-blue-500/30 space-y-1">
+                <div className="p-4 rounded-2xl bg-black/40 border border-blue-500/25 space-y-1">
                   <span className="text-[10px] text-blue-400 font-bold uppercase tracking-wider block">Recommended Focus</span>
-                  <h4 className="text-lg font-black text-blue-400">{isUnassessed ? 'Basic Arrays & Quant' : sortedMin.name}</h4>
+                  <h4 className="text-base sm:text-[17px] font-black text-blue-400">{isUnassessed ? 'Basic Arrays & Quant' : sortedMin.name}</h4>
                   <span className="text-xs text-gray-300 block font-bold">{isUnassessed ? '4 Basics Tasks Today' : '4 Exercises Today'}</span>
                 </div>
 
-                <div className="p-5 rounded-2xl bg-black/40 border border-purple-500/30 space-y-1">
+                <div className="p-4 rounded-2xl bg-black/40 border border-purple-500/25 space-y-1">
                   <span className="text-[10px] text-purple-400 font-bold uppercase tracking-wider block">Potential Gain</span>
-                  <h4 className="text-lg font-black text-purple-400">+1.4% Readiness</h4>
+                  <h4 className="text-base sm:text-[17px] font-black text-purple-400">+1.4% Readiness</h4>
                   <span className="text-xs text-gray-300 block font-bold">Complete Today's Plan</span>
                 </div>
               </div>
