@@ -1167,7 +1167,7 @@ Analyze this code and return ONLY a valid JSON object:
 
         {/* PLACEMENT OS NAVIGATION TABS */}
         <div className="relative z-10 mt-2.5 pt-2.5 border-t border-white/10">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
           {[
             { id: 'overview', label: '📊 Twin Overview', icon: BarChart2 },
             { id: 'skill_gap', label: '🎯 Advanced Skill Gap', icon: Target },
@@ -1188,7 +1188,7 @@ Analyze this code and return ONLY a valid JSON object:
             <button
               key={m.id}
               onClick={() => setActiveModule(m.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border whitespace-nowrap ${
+              className={`px-3.5 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2 cursor-pointer border whitespace-nowrap ${
                 activeModule === m.id
                   ? 'bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-600 border-white/60 text-white shadow-lg shadow-blue-500/35 ring-1 ring-white/30'
                   : 'bg-slate-800/85 border-slate-600/60 text-white/90 hover:text-white hover:bg-slate-700/90 hover:border-blue-400/60'
