@@ -1188,10 +1188,10 @@ Analyze this code and return ONLY a valid JSON object:
             <button
               key={m.id}
               onClick={() => setActiveModule(m.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer border whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border whitespace-nowrap ${
                 activeModule === m.id
-                  ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 border-blue-300/60 text-white shadow-md shadow-blue-500/30 ring-1 ring-white/25'
-                  : 'bg-white/[0.06] border-white/20 text-slate-200 hover:text-white hover:bg-white/[0.12] hover:border-blue-400/40'
+                  ? 'bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-600 border-white/60 text-white shadow-lg shadow-blue-500/35 ring-1 ring-white/30'
+                  : 'bg-slate-800/85 border-slate-600/60 text-white/90 hover:text-white hover:bg-slate-700/90 hover:border-blue-400/60'
               }`}
             >
               <span>{m.label}</span>
