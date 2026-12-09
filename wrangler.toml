@@ -1,0 +1,6 @@
+name = "lumixora"
+pages_build_output_dir = "./dist"
+compatibility_date = "2025-05-01"
+
+[ai]
+binding = "AI"

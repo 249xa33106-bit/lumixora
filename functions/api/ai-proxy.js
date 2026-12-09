@@ -35,14 +35,15 @@ export async function onRequestPost(context) {
     } = body;
 
     // Resolve credentials from server environment secrets (never exposed to browser)
+    const workersAi = context.env?.AI || null;
     const geminiKey = context.env?.GEMINI_API_KEY || context.env?.VITE_GEMINI_API_KEY || '';
     const groqKey = context.env?.GROQ_API_KEY || context.env?.VITE_GROQ_API_KEY || '';
     const openRouterKey = context.env?.OPENROUTER_API_KEY || context.env?.VITE_OPENROUTER_API_KEY || '';
 
-    // If no keys configured on Cloudflare env, return fallback hint to client
-    if (!geminiKey && !groqKey && !openRouterKey) {
+    // If neither Workers AI nor keys are configured on Cloudflare env, return fallback hint to client
+    if (!workersAi && !geminiKey && !groqKey && !openRouterKey) {
       return new Response(
-        JSON.stringify({ ok: false, error: 'No server keys configured in Cloudflare environment', fallback: true }),
+        JSON.stringify({ ok: false, error: 'No AI runtime or server keys configured in Cloudflare environment', fallback: true }),
         { status: 200, headers: corsHeaders }
       );
     }
@@ -189,7 +190,7 @@ export async function onRequestPost(context) {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            model: 'meta-llama/llama-3.3-70b-instruct:free',
+            model: 'google/gemma-4-26b-a4b-it:free',
             messages: chatMessages,
             temperature,
             max_tokens: cappedMaxTokens,
@@ -209,6 +210,54 @@ export async function onRequestPost(context) {
         }
       } catch (err) {
         // Failed
+      }
+    }
+
+    // 4. Native Cloudflare Workers AI Binding (Zero external key required)
+    if (workersAi && !imageBase64) {
+      const normalizedMessages = chatMessages.map(m => ({
+        role: m.role === 'ai' ? 'assistant' : (['system', 'user', 'assistant'].includes(m.role) ? m.role : 'user'),
+        content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
+      }));
+
+      for (const cfModel of ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct-fast']) {
+        try {
+          if (stream) {
+            const aiStream = await workersAi.run(cfModel, {
+              messages: normalizedMessages,
+              temperature,
+              max_tokens: cappedMaxTokens,
+              stream: true,
+            });
+            return new Response(aiStream, {
+              status: 200,
+              headers: {
+                'Access-Control-Allow-Origin': '*',
+                'Content-Type': 'text/event-stream; charset=utf-8',
+                'Cache-Control': 'no-cache, no-transform',
+              },
+            });
+          }
+
+          const aiResult = await workersAi.run(cfModel, {
+            messages: normalizedMessages,
+            temperature,
+            max_tokens: cappedMaxTokens,
+          });
+          const content = (
+            aiResult?.response ||
+            aiResult?.choices?.[0]?.message?.content ||
+            ''
+          ).trim();
+          if (content) {
+            return new Response(
+              JSON.stringify({ ok: true, content, finishReason: 'stop', engine: `cf-workers-ai:${cfModel}` }),
+              { status: 200, headers: corsHeaders }
+            );
+          }
+        } catch (cfErr) {
+          // Try next Workers AI model
+        }
       }
     }
 

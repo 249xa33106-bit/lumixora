@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowRight, ChevronRight, ChevronDown, CheckCircle2,
   BookOpen, Code, Hammer, Award, Briefcase,
@@ -149,6 +149,13 @@ export default function LandingPage({ onLoginClick }) {
     }
   ]);
   const [isMentorTyping, setIsMentorTyping] = useState(false);
+  const mentorScrollRef = useRef(null);
+
+  useEffect(() => {
+    if (mentorScrollRef.current) {
+      mentorScrollRef.current.scrollTop = mentorScrollRef.current.scrollHeight;
+    }
+  }, [mentorHistory, isMentorTyping]);
 
   // Section 05: Audience perspective tabs
   const [selectedAudience, setSelectedAudience] = useState('students');
@@ -220,32 +227,38 @@ export default function LandingPage({ onLoginClick }) {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleMentorSend = async (e) => {
-    e?.preventDefault();
-    if (!mentorInput.trim() || isMentorTyping) return;
-    const userMsg = mentorInput.trim();
-    setMentorInput('');
-    setMentorHistory((prev) => [...prev, { sender: 'user', text: userMsg }]);
+  const sendMentorQuery = async (userMsg, historyBeforeSend) => {
     setIsMentorTyping(true);
     try {
+      const conversationContext = historyBeforeSend
+        .filter((m) => !m.isError)
+        .slice(-6)
+        .map((m) => ({
+          role: m.sender === 'user' ? 'user' : 'assistant',
+          content: m.text
+        }));
+
       const reply = await callAICompletion({
         messages: [
           {
             role: 'system',
-            content: 'You are the Lumixora AI Career Mentor. Keep your answer concise (2-3 sentences), practical, and encouraging for an engineering student.'
+            content:
+              'You are the Lumixora AI Career Mentor on lumixora.in. Answer the student\'s actual message naturally and directly in 2-3 concise sentences. Respond warmly to greetings, and give specific, practical advice on engineering placements, DSA, projects, resumes, and mock interviews.'
           },
+          ...conversationContext,
           { role: 'user', content: userMsg }
         ],
-        maxTokens: 250
+        maxTokens: 280
       });
       const replyText = typeof reply === 'string' ? reply.trim() : (reply?.text || reply?.content || '').trim();
+      if (!replyText) {
+        throw new Error('Live AI Mentor service returned an empty response');
+      }
       setMentorHistory((prev) => [
         ...prev,
         {
           sender: 'mentor',
-          text:
-            replyText ||
-            'Focus on building one end-to-end project in Buildverse and verifying your DSA fundamentals in Codeverse before your next mock interview.'
+          text: replyText
         }
       ]);
     } catch {
@@ -253,12 +266,31 @@ export default function LandingPage({ onLoginClick }) {
         ...prev,
         {
           sender: 'mentor',
-          text: 'Focus on building one end-to-end project in Buildverse and verifying your DSA fundamentals in Codeverse before your next mock interview.'
+          isError: true,
+          retryText: userMsg,
+          text: 'Could not reach the live AI Career Mentor right now. Please try again.'
         }
       ]);
     } finally {
       setIsMentorTyping(false);
     }
+  };
+
+  const handleMentorSend = async (e) => {
+    e?.preventDefault();
+    if (!mentorInput.trim() || isMentorTyping) return;
+    const userMsg = mentorInput.trim();
+    setMentorInput('');
+    const baseHistory = mentorHistory.filter((m) => !m.isError);
+    setMentorHistory([...baseHistory, { sender: 'user', text: userMsg }]);
+    await sendMentorQuery(userMsg, baseHistory);
+  };
+
+  const handleMentorRetry = async (retryText) => {
+    if (!retryText || isMentorTyping) return;
+    const cleaned = mentorHistory.filter((m) => !m.isError);
+    setMentorHistory(cleaned);
+    await sendMentorQuery(retryText, cleaned.slice(0, -1));
   };
 
   const triggerStudentAuth = () => {
@@ -773,22 +805,45 @@ export default function LandingPage({ onLoginClick }) {
                     Personalized academic and career guidance available 24/7 — from debugging assignments to planning placement sprints.
                   </p>
 
-                  <div className="rounded-xl border border-[#0B1B3B]/10 bg-[#FAF8F5] p-4 space-y-3">
-                    <div className="max-h-36 overflow-y-auto space-y-2 text-xs">
+                  <div className="rounded-xl border border-[#0B1B3B]/10 bg-[#FAF8F5] p-3.5 space-y-3">
+                    <div
+                      ref={mentorScrollRef}
+                      style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(11, 27, 59, 0.2) transparent' }}
+                      className="h-44 overflow-y-auto pr-1 space-y-2.5 text-xs [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[#0B1B3B]/20 [&::-webkit-scrollbar-thumb]:rounded-full"
+                    >
                       {mentorHistory.map((msg, idx) => (
                         <div
                           key={idx}
-                          className={`p-2.5 rounded-lg ${
-                            msg.sender === 'user'
-                              ? 'bg-[#0B1B3B] text-white ml-8'
-                              : 'bg-white text-[#0B1B3B] border border-[#0B1B3B]/10 mr-8'
-                          }`}
+                          className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
                         >
-                          {msg.text}
+                          <div
+                            className={`w-fit max-w-[85%] px-3 py-2 rounded-xl leading-relaxed break-words ${
+                              msg.sender === 'user'
+                                ? 'bg-[#0B1B3B] text-white rounded-br-sm'
+                                : msg.isError
+                                  ? 'bg-rose-50 text-rose-800 border border-rose-200 rounded-bl-sm'
+                                  : 'bg-white text-[#0B1B3B] border border-[#0B1B3B]/10 rounded-bl-sm shadow-xs'
+                            }`}
+                          >
+                            <p>{msg.text}</p>
+                            {msg.isError && msg.retryText && (
+                              <button
+                                type="button"
+                                onClick={() => handleMentorRetry(msg.retryText)}
+                                className="mt-1.5 inline-flex items-center gap-1 font-semibold text-rose-700 hover:underline cursor-pointer"
+                              >
+                                Retry
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                       {isMentorTyping && (
-                        <div className="text-xs text-[#64748B] italic px-1">Mentor is thinking...</div>
+                        <div className="flex justify-start">
+                          <div className="w-fit px-3 py-1.5 rounded-xl rounded-bl-sm bg-white border border-[#0B1B3B]/10 text-[11px] text-[#64748B] italic">
+                            Mentor is thinking...
+                          </div>
+                        </div>
                       )}
                     </div>
                     <form onSubmit={handleMentorSend} className="flex gap-2">
@@ -797,12 +852,13 @@ export default function LandingPage({ onLoginClick }) {
                         value={mentorInput}
                         onChange={(e) => setMentorInput(e.target.value)}
                         placeholder="Ask about placements, DSA, or projects..."
-                        className="flex-1 px-3 py-2 rounded-lg bg-white border border-[#0B1B3B]/15 text-xs text-[#0B1B3B] focus:outline-none focus:border-[#2D5BFF]"
+                        className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-white border border-[#0B1B3B]/15 text-xs text-[#0B1B3B] focus:outline-none focus:border-[#2D5BFF]"
                       />
                       <button
                         type="submit"
+                        disabled={!mentorInput.trim() || isMentorTyping}
                         aria-label="Send message to AI Mentor"
-                        className="px-3 py-2 rounded-lg bg-[#0B1B3B] text-white hover:bg-[#132B5C] cursor-pointer"
+                        className="px-3 py-2 rounded-lg bg-[#0B1B3B] text-white hover:bg-[#132B5C] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
                       >
                         <Send className="w-3.5 h-3.5" />
                       </button>

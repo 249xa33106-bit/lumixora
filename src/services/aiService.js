@@ -61,11 +61,11 @@ export const callAICompletion = async (params) => {
         temperature,
         maxTokens
       })
-    }, 5500);
+    }, 12000);
 
     if (proxyRes.ok) {
       const pData = await proxyRes.json();
-      if (pData.ok && pData.content && pData.content.length > 5) {
+      if (pData.ok && pData.content && pData.content.length > 1) {
         return pData.content;
       }
     }
@@ -76,12 +76,10 @@ export const callAICompletion = async (params) => {
   // 1. Primary High-Availability Engine: Verified OpenRouter Free Intelligence Models
   if (openRouterKey) {
     const openRouterModels = [
-      "cohere/north-mini-code:free",
-      "baidu/ernie-5.5-flash-preview:free",
-      "particle-ai/particle-1:free",
+      "google/gemma-4-26b-a4b-it:free",
       "nvidia/nemotron-3.5-lightning:free",
-      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-      "inclusionai/ling-3.2-flash:free"
+      "google/gemma-4-31b-it:free",
+      "openrouter/free"
     ];
 
     for (const model of openRouterModels) {
