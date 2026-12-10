@@ -22,6 +22,7 @@ import {
 import { notifyFounderLogin, notifyFounderRegister, recordFounderNotification, notifyFounderPayment, notifyFounderAmbassadorReferral } from '../services/founderNotificationService';
 import { recordUserLogin } from '../services/userActivityLogService';
 import { checkUserAccessStatus } from '../utils/authSecurity';
+import { claimSingleActiveSession } from '../services/singleSessionService';
 import { validateInternLogin } from '../services/internDbService';
 import { internshipDb } from '../services/internshipDb';
 import CollegeAccessFeeModal from '../components/CollegeAccessFeeModal';
@@ -395,14 +396,17 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
     return cleaned || 'Scholar';
   };
 
-  const handleSuccessfulLogin = (userDoc) => {
+  const handleSuccessfulLogin = async (userDoc) => {
     if (rememberMe && userDoc?.email) {
       localStorage.setItem('lumixora_remembered_email', userDoc.email);
     }
     try {
+      await claimSingleActiveSession(userDoc);
+    } catch (_) {}
+    try {
       recordUserLogin(userDoc, 'Lumixora Core').catch(() => {});
     } catch (_) {}
-    onLogin(userDoc);
+    onLogin({ ...userDoc, _singleSessionClaimed: true });
   };
 
   const sendFounderNotification = async (type, userInfo) => {
@@ -1061,7 +1065,7 @@ export default function AuthPortal({ onLogin, mode = 'student', onBackHome }) {
 
         const rawLoginName = authenticatedUser.name || email.split('@')[0];
         const cleanLoginName = cleanScholarName(rawLoginName);
-        const resolvedRole = isFounderOrAdmin ? 'founder' : (isTeammateUser ? 'teammate' : (authenticatedUser.role || 'user'));
+        const resolvedRole = isFounderOrAdmin ? 'founder' : (userIsTeammate ? 'teammate' : (authenticatedUser.role || 'user'));
 
         const finalUserDoc = {
           ...authenticatedUser,

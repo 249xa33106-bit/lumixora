@@ -2,7 +2,11 @@ import Realistic3DLogo from './components/Realistic3DLogo';
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Capacitor } from '@capacitor/core';
 import MainLayout from './layouts/MainLayout';
+import StudentOsShell from './components/studentOs/StudentOsShell';
 import Dashboard from './pages/Dashboard';
+const StudentOsHome = lazy(() => import('./pages/StudentOsHome'));
+const StudentOsHubs = lazy(() => import('./pages/StudentOsHubs'));
+const AllPortalsView = lazy(() => import('./pages/AllPortalsView'));
 const DoubtSolving = lazy(() => import('./pages/DoubtSolving'));
 const NotesPlatform = lazy(() => import('./pages/NotesPlatform'));
 const TaskManager = lazy(() => import('./pages/TaskManager'));
@@ -27,6 +31,7 @@ import { supabase } from './config/supabase';
 import { checkAppUpdate, isVersionOutdated, CURRENT_VERSION } from './services/updateService';
 import { Lock, RefreshCw, LogOut, ShieldCheck, AlertTriangle, ArrowLeft } from 'lucide-react';
 import { checkUserAccessStatus, cleanScholarName, isFounderEmail } from './utils/authSecurity';
+import { claimSingleActiveSession, releaseSingleActiveSession, subscribeSingleActiveSession } from './services/singleSessionService';
 import { cloudSync } from './services/cloudSyncService';
 const ReportBug = lazy(() => import('./pages/ReportBug'));
 const FounderPortal = lazy(() => import('./pages/FounderPortal'));
@@ -834,6 +839,7 @@ function App() {
     if (!lockedAccountInfo) return null;
 
     const isPendingApproval = lockedAccountInfo.reason === 'faculty_pending';
+    const isMultiDeviceKick = lockedAccountInfo.reason === 'multi_device';
 
     return (
       <div className="fixed inset-0 bg-black/90 backdrop-blur-md z-[999999] flex items-center justify-center p-4 animate-fade-in">
@@ -847,10 +853,12 @@ function App() {
 
           <div className="space-y-1.5">
             <span className="px-3 py-1 rounded-full bg-orange-500/20 text-orange-400 border border-orange-500/30 text-[10px] font-mono font-bold uppercase tracking-wider">
-              {isPendingApproval ? 'LOCKED / PENDING APPROVAL' : 'ACCOUNT ACCESS SUSPENDED'}
+              {isMultiDeviceKick ? 'SINGLE-DEVICE SESSION LOCK' : (isPendingApproval ? 'LOCKED / PENDING APPROVAL' : 'ACCOUNT ACCESS SUSPENDED')}
             </span>
             <h2 className="text-lg md:text-xl font-black text-white font-sora pt-1">
-              {isPendingApproval ? 'Faculty Account Pending Founder Approval' : 'Account Access Blocked'}
+              {isMultiDeviceKick
+                ? 'Signed Out — Signed In Elsewhere'
+                : (isPendingApproval ? 'Faculty Account Pending Founder Approval' : 'Account Access Blocked')}
             </h2>
             <p className="text-xs text-gray-400 leading-relaxed max-w-sm mx-auto">
               {lockedAccountInfo.message || (isPendingApproval 
@@ -863,26 +871,35 @@ function App() {
           <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 text-left space-y-1.5 font-mono text-xs text-gray-300">
             <div className="flex justify-between">
               <span className="text-gray-500">Name:</span>
-              <strong className="text-white font-bold">{lockedAccountInfo.name || 'Faculty Member'}</strong>
+              <strong className="text-white font-bold">{lockedAccountInfo.name || 'Scholar'}</strong>
             </div>
             <div className="flex justify-between">
               <span className="text-gray-500">Email:</span>
               <span className="text-orange-400 font-bold truncate max-w-[200px]">{lockedAccountInfo.email}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-gray-500">Role:</span>
-              <span className="text-gray-300 uppercase">{lockedAccountInfo.role || 'Faculty'}</span>
-            </div>
-            {lockedAccountInfo.department && (
-              <div className="flex justify-between">
-                <span className="text-gray-500">Department:</span>
-                <span className="text-gray-300">{lockedAccountInfo.department}</span>
+            {isMultiDeviceKick ? (
+              <div className="flex justify-between pt-1 border-t border-white/5">
+                <span className="text-gray-500">New Device:</span>
+                <span className="text-orange-400 font-bold">{lockedAccountInfo.deviceLabel || 'Another Device'}</span>
               </div>
+            ) : (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Role:</span>
+                  <span className="text-gray-300 uppercase">{lockedAccountInfo.role || 'Faculty'}</span>
+                </div>
+                {lockedAccountInfo.department && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Department:</span>
+                    <span className="text-gray-300">{lockedAccountInfo.department}</span>
+                  </div>
+                )}
+                <div className="flex justify-between pt-1 border-t border-white/5">
+                  <span className="text-gray-500">Security Status:</span>
+                  <span className="text-orange-400 font-bold uppercase">{isPendingApproval ? 'Awaiting Approval' : 'Locked'}</span>
+                </div>
+              </>
             )}
-            <div className="flex justify-between pt-1 border-t border-white/5">
-              <span className="text-gray-500">Security Status:</span>
-              <span className="text-orange-400 font-bold uppercase">{isPendingApproval ? 'Awaiting Approval' : 'Locked'}</span>
-            </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2 pt-2">
@@ -910,6 +927,7 @@ function App() {
 
             <button
               onClick={() => {
+                const wasMultiDevice = isMultiDeviceKick;
                 setLockedAccountInfo(null);
                 setUser(null);
                 setIsAuthenticated(false);
@@ -917,11 +935,12 @@ function App() {
                 localStorage.removeItem('lumixora_isAuthenticated');
                 signOut(auth).catch(() => {});
                 supabase.auth.signOut().catch(() => {});
+                if (wasMultiDevice) setShowLogin('student');
               }}
               className="flex-1 py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Back to Login</span>
+              <span>{isMultiDeviceKick ? 'Sign In Again' : 'Back to Login'}</span>
             </button>
           </div>
         </div>
@@ -953,6 +972,43 @@ function App() {
       localStorage.setItem('lumixora_isAuthenticated', 'true');
     }
   }, [user]);
+
+  // Strict Single-Session Enforcement (Option 2: Instant Kickout when signed in elsewhere)
+  useEffect(() => {
+    if (!isAuthenticated || !user?.email || isCampusSubdomain() || isGprecPlacementSubdomain()) {
+      return undefined;
+    }
+
+    const unsubscribe = subscribeSingleActiveSession(user, (kickInfo) => {
+      const kickedEmail = user.email;
+      const kickedName = cleanScholarName(user.name || user.displayName);
+      const kickedRole = user.role || 'student';
+
+      setUser(null);
+      setIsAuthenticated(false);
+      setShowLogin('student');
+      try {
+        localStorage.removeItem('lumixora_user');
+        localStorage.removeItem('lumixora_isAuthenticated');
+        localStorage.removeItem('lumixora_single_session_id');
+      } catch (e) {}
+      try { logoutCampusScholar(); } catch (e) {}
+      signOut(auth).catch(() => {});
+      supabase.auth.signOut().catch(() => {});
+
+      setLockedAccountInfo({
+        email: kickedEmail,
+        name: kickedName,
+        role: kickedRole,
+        deviceLabel: kickInfo?.deviceLabel || 'Another device',
+        issuedAt: kickInfo?.issuedAt || new Date().toISOString(),
+        reason: 'multi_device',
+        message: `You were signed out because this credential was just logged in on ${kickInfo?.deviceLabel || 'another device'}. Only 1 active session is permitted per credential.`
+      });
+    });
+
+    return unsubscribe;
+  }, [isAuthenticated, user?.email, user?.role]);
 
   useEffect(() => {
     if (isAuthenticated || user) {
@@ -1239,12 +1295,18 @@ function App() {
     const isTeammate = userData?.role === 'teammate' || userData?.role === 'team' || userData?.role === 'team_member' || isTeammateEmail(email) || isTeammateUser(userData);
     const isFeeSatisfied = isExemptFromPayment(userData) || hasPaidCollegeFee(userData) || userData?.role === 'intern' || userData?.isIntern;
                 
+    const { _singleSessionClaimed, ...cleanUserData } = userData || {};
     const finalizedUser = {
-      ...userData,
-      role: isF ? 'founder' : (isTeammate ? 'teammate' : (userData.role || 'user')),
+      ...cleanUserData,
+      role: isF ? 'founder' : (isTeammate ? 'teammate' : (cleanUserData.role || 'user')),
       emailVerified: true,
       oneTimeFeePaid: isFeeSatisfied
     };
+
+    setLockedAccountInfo(null);
+    if (!_singleSessionClaimed && !isCampusSubdomain() && !isGprecPlacementSubdomain()) {
+      claimSingleActiveSession(finalizedUser).catch(() => {});
+    }
 
     setUser(finalizedUser);
     setIsAuthenticated(true);
@@ -1299,10 +1361,17 @@ function App() {
   };
 
   const handleLogout = () => {
+    const currentUser = user;
     setUser(null);
     setIsAuthenticated(false);
+    releaseSingleActiveSession(currentUser).catch(() => {});
     logoutCampusScholar();
+    try {
+      localStorage.removeItem('lumixora_user');
+      localStorage.removeItem('lumixora_isAuthenticated');
+    } catch (e) {}
     signOut(auth).catch((err) => console.warn("Firebase signout error:", err));
+    supabase.auth.signOut().catch(() => {});
   };
 
   const renderContent = () => {
@@ -1438,7 +1507,8 @@ function App() {
     }
 
     switch (activeTab) {
-            case 'dashboard':
+      case 'dashboard':
+      case 'home': {
         const isOff = user?.isOfficer || user?.isDean || user?.email === 'dean.placements@gprec.ac.in' || user?.email === 'srikanth.csm@gprec.ac.in';
         if (isOff) return <GprecTpoPortal user={user} setActiveTab={handleTabChange} />;
         if (isCampusSubdomain()) {
@@ -1447,7 +1517,15 @@ function App() {
         if (isGprecPlacementSubdomain()) {
           return <AiPlacementCommander user={user} setActiveTab={handleTabChange} />;
         }
-        return <Dashboard setActiveTab={setActiveTab} user={user} />;
+        return <StudentOsHome user={user} setActiveTab={handleTabChange} />;
+      }
+      case 'learn':
+      case 'build':
+      case 'career':
+      case 'explore':
+        return <StudentOsHubs destination={activeTab} setActiveTab={handleTabChange} />;
+      case 'all-portals':
+        return <AllPortalsView setActiveTab={handleTabChange} />;
       case 'interview':
       case 'mock-interview':
       case 'ai-interview':
@@ -1975,6 +2053,7 @@ function App() {
               <span>Back to Home</span>
             </button>
             <Suspense fallback={<PortalFallback />}><AuthPortal onLogin={handleLogin} mode={showLogin} onBackHome={() => setShowLogin(null)} /></Suspense>
+            {renderLockedAccountModal()}
             {renderUpdateModal()}
           </ToastProvider>
         </ThemeProvider>
@@ -2095,6 +2174,7 @@ function App() {
         <ToastProvider>
           <CursorGlow />
           <Suspense fallback={<PortalFallback />}><LandingPage onLoginClick={(type) => setShowLogin(type || 'student')} /></Suspense>
+          {renderLockedAccountModal()}
           {renderUpdateModal()}
         </ToastProvider>
       </ThemeProvider>
@@ -2215,12 +2295,18 @@ function App() {
                   onLogout={handleLogout} 
                 />
               </Suspense>
-            ) : (
+            ) : (user?.role === 'intern' || user?.isIntern || Boolean(user?.internRoleId) || isFounderEmail(user?.email) || ['founder-portal', 'faculty-portal', 'intern-portal'].includes(activeTab)) ? (
               <MainLayout activeTab={activeTab} setActiveTab={handleTabChange} user={user} onUpdateUser={handleUpdateUser} onLogout={handleLogout} onExitApp={() => setShowExitModal(true)}>
                 <Suspense fallback={<PortalFallback />}>
                   {renderContent()}
                 </Suspense>
               </MainLayout>
+            ) : (
+              <StudentOsShell activeTab={activeTab} setActiveTab={handleTabChange} user={user} onLogout={handleLogout}>
+                <Suspense fallback={<PortalFallback />}>
+                  {renderContent()}
+                </Suspense>
+              </StudentOsShell>
             )}
             {renderUpdateModal()}
             {renderExitModal()}
