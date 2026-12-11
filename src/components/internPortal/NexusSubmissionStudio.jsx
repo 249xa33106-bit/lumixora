@@ -3,9 +3,10 @@ import {
   Send, FileText, CheckCircle2, AlertCircle,
   ExternalLink, Clock, Eye, Check,
   AlertTriangle, Save, Award, Download, Edit3,
-  FolderCheck, HelpCircle, Sparkles, Search, Users
+  FolderCheck, HelpCircle, Sparkles, Search, Users, Mail
 } from 'lucide-react';
 import { notifyFounderInternDeliverable } from '../../services/founderNotificationService';
+import { sendEmail } from '../../services/lumixoraEmailService';
 import NexusDeliverableDocEditor from './NexusDeliverableDocEditor';
 
 // Standardized Sprint Week Normalizer
@@ -362,6 +363,62 @@ export default function NexusSubmissionStudio({
 
   // Evaluator Review Modal State (For Founder / Mentors)
   const [evaluatingSub, setEvaluatingSub] = useState(null);
+  const [mailingSubId, setMailingSubId] = useState(null);
+  const [mailedSubIds, setMailedSubIds] = useState({});
+
+  const handleQuickMailIntern = async (sub) => {
+    const recipientEmail = (sub.internEmail || sub.email || sub.userEmail || '').trim();
+    if (!recipientEmail || !recipientEmail.includes('@')) {
+      alert(`No valid email found for ${sub.internName || 'this intern'}.`);
+      return;
+    }
+
+    setMailingSubId(sub.id);
+    const statusLabel = String(sub.status || 'evaluated').replace(/_/g, ' ').toUpperCase();
+    const internName = sub.internName || 'Intern';
+    const taskTitle = sub.taskTitle || 'Internship Deliverable';
+    const evaluator = sub.evaluatedBy || 'Shaik Sowban (Founder)';
+    const score = sub.score ?? sub.numericScore ?? 0;
+    const feedback = sub.feedback || 'Reviewed by Founder.';
+
+    try {
+      const res = await sendEmail({
+        to: recipientEmail,
+        toName: internName,
+        senderType: 'academic',
+        priority: 'P1_URGENT_SECURITY',
+        customSubject: `[Lumixora] Evaluation Result: ${taskTitle} (${score}/100 - ${statusLabel})`,
+        customHtml: `
+          <div style="font-family: Inter, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; color: #0f172a;">
+            <h2 style="margin: 0 0 8px; color: #004B8D;">Lumixora Internship Evaluation</h2>
+            <p style="margin: 0 0 16px; color: #475569; font-size: 14px;">Hello <strong>${internName}</strong>, your submission has been evaluated by <strong>${evaluator}</strong>.</p>
+            <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin-bottom: 16px;">
+              <p style="margin: 0 0 6px; font-size: 13px;"><strong>Task:</strong> ${taskTitle}</p>
+              <p style="margin: 0 0 6px; font-size: 13px;"><strong>Sprint:</strong> ${sub.week || 'Week 01'}</p>
+              <p style="margin: 0 0 6px; font-size: 13px;"><strong>Status:</strong> ${statusLabel}</p>
+              <p style="margin: 0; font-size: 16px; color: #FF6600;"><strong>Score:</strong> ${score} / 100</p>
+            </div>
+            <div style="background: #fff7ed; border-left: 4px solid #FF6600; padding: 12px 16px; border-radius: 4px; margin-bottom: 16px;">
+              <p style="margin: 0 0 4px; font-size: 12px; font-weight: bold; color: #9a3412;">Founder Feedback</p>
+              <p style="margin: 0; font-size: 14px; color: #1e293b; white-space: pre-line;">${feedback}</p>
+            </div>
+            <p style="margin: 0; font-size: 12px; color: #64748b;">Log in to your Lumixora Intern Portal to view full details.</p>
+          </div>
+        `,
+        customText: `Hello ${internName},\n\nYour submission "${taskTitle}" (${sub.week || 'Week 01'}) has been evaluated by ${evaluator}.\nStatus: ${statusLabel}\nScore: ${score} / 100\n\nFeedback:\n${feedback}\n\n— Lumixora`
+      });
+
+      if (res?.success) {
+        setMailedSubIds(prev => ({ ...prev, [sub.id]: true }));
+      } else {
+        alert(res?.error || 'Failed to send email.');
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to send email.');
+    } finally {
+      setMailingSubId(null);
+    }
+  };
   const [evalScore, setEvalScore] = useState(85);
   const [evalFeedback, setEvalFeedback] = useState('');
   const [evalStatus, setEvalStatus] = useState('approved');
@@ -548,6 +605,42 @@ export default function NexusSubmissionStudio({
       onSaveSubmission(updatedSub);
     }
 
+    // Notify intern via email with score & feedback from Founder
+    const recipientEmail = updatedSub.internEmail || updatedSub.email || updatedSub.userEmail || '';
+    if (recipientEmail && recipientEmail.includes('@')) {
+      const statusLabel = String(updatedSub.status || 'evaluated').replace(/_/g, ' ').toUpperCase();
+      const internName = updatedSub.internName || 'Intern';
+      const taskTitle = updatedSub.taskTitle || 'Internship Deliverable';
+      const evaluator = updatedSub.evaluatedBy || 'Shaik Sowban (Founder)';
+      sendEmail({
+        to: recipientEmail,
+        toName: internName,
+        senderType: 'academic',
+        priority: 'P1_URGENT_SECURITY',
+        customSubject: `[Lumixora] Evaluation Result: ${taskTitle} (${updatedSub.score}/100 - ${statusLabel})`,
+        customHtml: `
+          <div style="font-family: Inter, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; color: #0f172a;">
+            <h2 style="margin: 0 0 8px; color: #004B8D;">Lumixora Internship Evaluation</h2>
+            <p style="margin: 0 0 16px; color: #475569; font-size: 14px;">Hello <strong>${internName}</strong>, your submission has been evaluated by <strong>${evaluator}</strong>.</p>
+            <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin-bottom: 16px;">
+              <p style="margin: 0 0 6px; font-size: 13px;"><strong>Task:</strong> ${taskTitle}</p>
+              <p style="margin: 0 0 6px; font-size: 13px;"><strong>Sprint:</strong> ${updatedSub.week || 'Week 01'}</p>
+              <p style="margin: 0 0 6px; font-size: 13px;"><strong>Status:</strong> ${statusLabel}</p>
+              <p style="margin: 0; font-size: 16px; color: #FF6600;"><strong>Score:</strong> ${updatedSub.score} / 100</p>
+            </div>
+            <div style="background: #fff7ed; border-left: 4px solid #FF6600; padding: 12px 16px; border-radius: 4px; margin-bottom: 16px;">
+              <p style="margin: 0 0 4px; font-size: 12px; font-weight: bold; color: #9a3412;">Founder Feedback</p>
+              <p style="margin: 0; font-size: 14px; color: #1e293b; white-space: pre-line;">${updatedSub.feedback}</p>
+            </div>
+            <p style="margin: 0; font-size: 12px; color: #64748b;">Log in to your Lumixora Intern Portal to view full details.</p>
+          </div>
+        `,
+        customText: `Hello ${internName},\n\nYour submission "${taskTitle}" (${updatedSub.week || 'Week 01'}) has been evaluated by ${evaluator}.\nStatus: ${statusLabel}\nScore: ${updatedSub.score} / 100\n\nFeedback:\n${updatedSub.feedback}\n\n— Lumixora`
+      }).catch((err) => {
+        console.warn('[NexusSubmissionStudio] Evaluation email dispatch failed:', err);
+      });
+    }
+
     setEvaluatingSub(null);
   };
 
@@ -589,15 +682,6 @@ export default function NexusSubmissionStudio({
                 <Edit3 className="w-3.5 h-3.5 stroke-[2.5]" />
                 <span>{showDocBuilder ? 'Hide Live Doc Builder' : 'Open Live Editable Doc Builder'}</span>
               </button>
-
-              <a
-                href="./templates/Lumixora_Official_Intern_Submission_Format.docx"
-                download="Lumixora_Official_Intern_Submission_Format.docx"
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs inline-flex items-center gap-2 cursor-pointer transition-all no-underline"
-              >
-                <Download className="w-3.5 h-3.5 text-cyan-300" />
-                <span>Download Blank .docx</span>
-              </a>
             </div>
           </div>
 
@@ -1200,7 +1284,7 @@ export default function NexusSubmissionStudio({
                 <span>Sharing instructions</span>
               </h4>
               <ol className="space-y-1.5 list-decimal list-inside text-[11px] leading-relaxed" style={{ color: theme.textSecondary }}>
-                <li>Download &amp; fill the <a href="./templates/Lumixora_Official_Intern_Submission_Format.docx" download="Lumixora_Official_Intern_Submission_Format.docx" className="text-emerald-400 hover:underline font-bold">Official Editable Submission Format (.docx)</a>, then export/save it as a PDF.</li>
+                <li>Use the <strong>Live Editable Doc Builder</strong> above to generate and export your task PDF.</li>
                 <li>Upload your completed task PDF to Google Drive.</li>
                 <li>Right-click the file and select <strong>Share</strong>.</li>
                 <li>Change General Access to <strong>Anyone with the link</strong>.</li>
@@ -1756,25 +1840,48 @@ export default function NexusSubmissionStudio({
                         )}
                       </td>
 
-                      {/* Founder Evaluation Button */}
+                      {/* Founder Evaluation & Mail Buttons */}
                       {isFounder && (
                         <td className="p-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEvaluatingSub(sub);
-                              setEvalScore(sub.score || 85);
-                              setEvalFeedback(sub.feedback || '');
-                              setEvalStatus(sub.status || 'approved');
-                            }}
-                            className="px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer hover:bg-white/5"
-                            style={{
-                              borderColor: theme.accentTeal,
-                              color: theme.accentTeal
-                            }}
-                          >
-                            Grade & Review
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleQuickMailIntern(sub)}
+                              disabled={mailingSubId === sub.id}
+                              title="Send Feedback & Score to Intern's Email"
+                              className="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer hover:bg-white/5 inline-flex items-center gap-1.5 disabled:opacity-50"
+                              style={{
+                                borderColor: mailedSubIds[sub.id] ? '#10b981' : '#38bdf8',
+                                color: mailedSubIds[sub.id] ? '#10b981' : '#38bdf8'
+                              }}
+                            >
+                              <Mail className="w-3.5 h-3.5" />
+                              <span>
+                                {mailingSubId === sub.id
+                                  ? 'Sending...'
+                                  : mailedSubIds[sub.id]
+                                  ? 'Mailed'
+                                  : 'Mail'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEvaluatingSub(sub);
+                                setEvalScore(sub.score || 85);
+                                setEvalFeedback(sub.feedback || '');
+                                setEvalStatus(sub.status || 'approved');
+                              }}
+                              className="px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer hover:bg-white/5"
+                              style={{
+                                borderColor: theme.accentTeal,
+                                color: theme.accentTeal
+                              }}
+                            >
+                              Grade & Review
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
