@@ -1378,3 +1378,36 @@ html {
 .academic-editorial-doc .hljs-comment { color: #64748b; font-style: italic; }
 .academic-editorial-doc .hljs-title,
 .academic-editorial-doc .hljs-function { color: #a78bfa; }
+
+/* ============================================================================
+   Learning Hub — Premium Academic Minimalism Design Tokens
+   ============================================================================ */
+.learning-hub-theme {
+  --primary: #004B8D;
+  --secondary: #376A9B;
+  --accent: #FF6600;
+  --background: #EAEAEA;
+  --border: #BDBDBD;
+  --surface: #FFFFFF;
+  --text-primary: #172633;
+  --text-secondary: #626975;
+
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  --font-heading: 'Manrope', sans-serif;
+  --font-body: 'Inter', sans-serif;
+
+  background-color: var(--background);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+
+.learning-hub-theme h1,
+.learning-hub-theme h2,
+.learning-hub-theme h3,
+.learning-hub-theme h4,
+.learning-hub-theme .font-heading {
+  font-family: var(--font-heading);
+}

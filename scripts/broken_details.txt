@@ -1,0 +1,16 @@
+Line 297 | Database Management Systems (DBMS) | Video | https://www.youtube.com/watch?v=gbV_G7u_g_Y
+Line 312 | Database Management Systems (DBMS) | Video | https://www.youtube.com/watch?v=yL_7_kC6w3s
+Line 335 | Database Management Systems (DBMS) | Functional Dependencies, Candidate Key Finding & Closure of Attribute Sets | https://www.youtube.com/watch?v=5fs1PRflmD8
+Line 358 | Database Management Systems (DBMS) | ACID Properties of Transactions & Transaction State Diagram | https://www.youtube.com/watch?v=a3fI_j8B_rM
+Line 366 | Database Management Systems (DBMS) | Conflict Serializability & Precedence Graph (Testing Serializability) | https://www.youtube.com/watch?v=7hR9qQ0H6nI
+Line 374 | Database Management Systems (DBMS) | Video | https://www.youtube.com/watch?v=gT_u4m9L0vM
+Line 389 | Database Management Systems (DBMS) | Video | https://www.youtube.com/watch?v=T_rG_q0uK4w
+Line 454 | Operating Systems (OS) | Process State Transition Diagram & Process Control Block (PCB) | https://www.youtube.com/watch?v=ovS7Wmg9N_I
+Line 469 | Operating Systems (OS) | Video | https://www.youtube.com/watch?v=zFnrUVqti3M
+Line 477 | Operating Systems (OS) | Round Robin CPU Scheduling Algorithm with Time Quantum & Solved Numerical | https://www.youtube.com/watch?v=TxjIlNYRZ5E
+Line 492 | Operating Systems (OS) | s Solution Algorithm | https://www.youtube.com/watch?v=1r_7iLq9F0w
+Line 500 | Operating Systems (OS) | Video | https://www.youtube.com/watch?v=XDE0z0b_yE4
+Line 523 | Operating Systems (OS) | Video | https://www.youtube.com/watch?v=pJ6myTV3ca8
+Line 531 | Operating Systems (OS) | Video | https://www.youtube.com/watch?v=8XFEb8pQ2n4
+Line 546 | Operating Systems (OS) | Video | https://www.youtube.com/watch?v=5aK8a5L0mP4
+Line 554 | Operating Systems (OS) | Video | https://www.youtube.com/watch?v=9_zW7L_v8K4

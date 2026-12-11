@@ -333,15 +333,15 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
   }
 
   return (
-    <div className="space-y-6 animate-fade-in pb-14 max-w-6xl mx-auto font-inter">
-      {/* Top Bar: Mode Switcher & Academic Context */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-1.5 bg-[#0e1422] rounded-2xl border border-white/10">
-        <div className="inline-flex p-1 bg-black/30 rounded-xl gap-1">
+    <div className="learning-hub-theme space-y-6 animate-fade-in pb-14 max-w-6xl mx-auto p-4 sm:p-6 md:p-8 rounded-2xl">
+      {/* Top Bar: Clean Horizontal Navigation & Academic Context */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-2 bg-[#FFFFFF] rounded-[12px] border border-[#BDBDBD]">
+        <div className="inline-flex p-1 bg-[#EAEAEA] rounded-[8px] gap-1">
           <button
             type="button"
             onClick={() => { setActiveHubView('resources'); setActiveSubject(null); }}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              activeHubView === 'resources' ? 'bg-teal-500 text-black font-extrabold' : 'text-gray-400 hover:text-white'
+            className={`flex items-center gap-2 px-4 py-2 rounded-[6px] text-xs font-bold transition-colors cursor-pointer ${
+              activeHubView === 'resources' ? 'bg-[#004B8D] text-white' : 'text-[#626975] hover:text-[#172633]'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -351,8 +351,8 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
           <button
             type="button"
             onClick={() => { setActiveHubView('videos'); setActiveSubject(null); }}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              activeHubView === 'videos' ? 'bg-white text-black font-extrabold' : 'text-gray-400 hover:text-white'
+            className={`flex items-center gap-2 px-4 py-2 rounded-[6px] text-xs font-bold transition-colors cursor-pointer ${
+              activeHubView === 'videos' ? 'bg-[#004B8D] text-white' : 'text-[#626975] hover:text-[#172633]'
             }`}
           >
             <Video className="w-3.5 h-3.5" />
@@ -360,14 +360,14 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
           </button>
         </div>
 
-        <div className="flex items-center gap-2.5 px-3 justify-between sm:justify-end">
+        <div className="flex items-center gap-2.5 px-2 justify-between sm:justify-end">
           <button
             type="button"
             onClick={() => setShowProfilePrompt((v) => !v)}
-            className="text-xs font-medium text-gray-300 hover:text-white flex items-center gap-1.5 cursor-pointer"
+            className="text-xs font-medium text-[#626975] hover:text-[#172633] flex items-center gap-1.5 cursor-pointer"
             title="Update academic institution, branch & semester"
           >
-            <Building2 className="w-3.5 h-3.5 text-teal-400" />
+            <Building2 className="w-3.5 h-3.5 text-[#004B8D]" />
             <span>{selectedInstitution} · {selectedBranch} · {selectedSem}</span>
           </button>
 
@@ -377,7 +377,7 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
               setPostNotesTargetSubject(filteredSubjects[0] || hubSubjects[0] || null);
               setPostNotesModalOpen(true);
             }}
-            className="px-3 py-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-black text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-1.5 rounded-[6px] bg-[#FF6600] hover:bg-[#e55b00] text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Post / Drive Link</span>
@@ -387,10 +387,10 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
             <button
               type="button"
               onClick={() => setIsFounderMode(!isFounderMode)}
-              className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-[6px] border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
                 isFounderMode
-                  ? 'bg-teal-500 text-black border-teal-400'
-                  : 'bg-white/5 border-white/10 text-gray-300 hover:text-white'
+                  ? 'bg-[#004B8D] text-white border-[#004B8D]'
+                  : 'bg-[#FFFFFF] border-[#BDBDBD] text-[#172633] hover:border-[#004B8D]'
               }`}
             >
               <Shield className="w-3.5 h-3.5" />
@@ -408,14 +408,14 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
           {showProfilePrompt && (
             <form
               onSubmit={handleSaveAcademicProfile}
-              className="p-5 rounded-2xl border border-teal-500/35 bg-[#101827] space-y-4"
+              className="p-5 rounded-[12px] border border-[#BDBDBD] bg-[#FFFFFF] space-y-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5">
-                  <GraduationCap className="w-5 h-5 text-teal-400 mt-0.5 shrink-0" />
+                  <GraduationCap className="w-5 h-5 text-[#004B8D] mt-0.5 shrink-0" />
                   <div>
-                    <h3 className="text-sm font-bold text-white">Confirm Your Academic Profile</h3>
-                    <p className="text-xs text-gray-400 mt-0.5">
+                    <h3 className="text-sm font-bold text-[#172633]">Confirm Your Academic Profile</h3>
+                    <p className="text-xs text-[#626975] mt-0.5">
                       Select your exact institution, regulation, branch, and semester so Resource Academy displays your official syllabus.
                     </p>
                   </div>
@@ -592,51 +592,51 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
                   </select>
                 </div>
 
-                <div className="flex items-center gap-1.5 bg-black/40 border border-white/10 px-3 py-1.5 rounded-xl">
-                  <span className="text-[11px] text-gray-400">Branch:</span>
+                <div className="flex items-center gap-1.5 bg-[#FFFFFF] border border-[#BDBDBD] px-3 py-1.5 rounded-[8px]">
+                  <span className="text-[11px] text-[#626975]">Branch:</span>
                   <select
                     value={selectedBranch}
                     onChange={(e) => setSelectedBranch(e.target.value)}
-                    className="bg-transparent text-xs font-bold text-teal-300 outline-none cursor-pointer"
+                    className="bg-transparent text-xs font-bold text-[#004B8D] outline-none cursor-pointer"
                   >
                     {BRANCHES.map((b) => (
-                      <option key={b} value={b} className="bg-[#111827] text-white">{b}</option>
+                      <option key={b} value={b} className="bg-[#FFFFFF] text-[#172633]">{b}</option>
                     ))}
                   </select>
                 </div>
 
-                <div className="flex items-center gap-1.5 bg-black/40 border border-white/10 px-3 py-1.5 rounded-xl">
-                  <span className="text-[11px] text-gray-400">Sem:</span>
+                <div className="flex items-center gap-1.5 bg-[#FFFFFF] border border-[#BDBDBD] px-3 py-1.5 rounded-[8px]">
+                  <span className="text-[11px] text-[#626975]">Sem:</span>
                   <select
                     value={selectedSem}
                     onChange={(e) => setSelectedSem(e.target.value)}
-                    className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer"
+                    className="bg-transparent text-xs font-bold text-[#172633] outline-none cursor-pointer"
                   >
                     {SEMESTERS.map((s) => (
-                      <option key={s} value={s} className="bg-[#111827] text-white">{s}</option>
+                      <option key={s} value={s} className="bg-[#FFFFFF] text-[#172633]">{s}</option>
                     ))}
                   </select>
                 </div>
 
-                <div className="flex items-center p-1 bg-white/5 rounded-xl text-[11px] font-bold">
+                <div className="flex items-center p-1 bg-[#EAEAEA] rounded-[8px] text-[11px] font-bold">
                   <button
                     type="button"
                     onClick={() => setCategoryFilter('all')}
-                    className={`px-2.5 py-1 rounded-lg cursor-pointer ${categoryFilter === 'all' ? 'bg-white/20 text-white' : 'text-gray-400 hover:text-white'}`}
+                    className={`px-2.5 py-1 rounded-[6px] cursor-pointer ${categoryFilter === 'all' ? 'bg-[#004B8D] text-white' : 'text-[#626975] hover:text-[#172633]'}`}
                   >
                     All ({matchesFilterSet.length})
                   </button>
                   <button
                     type="button"
                     onClick={() => setCategoryFilter('theory')}
-                    className={`px-2.5 py-1 rounded-lg cursor-pointer ${categoryFilter === 'theory' ? 'bg-teal-500/25 text-teal-300' : 'text-gray-400 hover:text-white'}`}
+                    className={`px-2.5 py-1 rounded-[6px] cursor-pointer ${categoryFilter === 'theory' ? 'bg-[#004B8D] text-white' : 'text-[#626975] hover:text-[#172633]'}`}
                   >
                     Theory ({theoryCount})
                   </button>
                   <button
                     type="button"
                     onClick={() => setCategoryFilter('labs')}
-                    className={`px-2.5 py-1 rounded-lg cursor-pointer ${categoryFilter === 'labs' ? 'bg-blue-500/25 text-blue-300' : 'text-gray-400 hover:text-white'}`}
+                    className={`px-2.5 py-1 rounded-[6px] cursor-pointer ${categoryFilter === 'labs' ? 'bg-[#004B8D] text-white' : 'text-[#626975] hover:text-[#172633]'}`}
                   >
                     Labs ({labCount})
                   </button>
@@ -644,19 +644,19 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
               </div>
 
               <div className="relative w-full lg:w-80">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#626975]" />
                 <input
                   type="text"
                   placeholder="Search subjects, codes (IQTA, CS202) or unit topics..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-black/50 border border-white/10 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-teal-500/50"
+                  className="w-full bg-[#FFFFFF] border border-[#BDBDBD] rounded-[8px] pl-9 pr-8 py-2 text-xs text-[#172633] placeholder-[#626975] focus:outline-none focus:border-[#004B8D]"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white text-xs cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#626975] hover:text-[#172633] text-xs cursor-pointer"
                   >
                     ✕
                   </button>
@@ -675,21 +675,21 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
           ) : (
           <div className="space-y-4">
             <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2 text-sm font-bold text-white">
-                <BookOpen className="w-4 h-4 text-teal-400" />
+              <div className="flex items-center gap-2 text-sm font-bold text-[#172633]">
+                <BookOpen className="w-4 h-4 text-[#004B8D]" />
                 <span>
                   {searchQuery.trim().length >= 2
                     ? `Search Results for "${searchQuery}"`
                     : `${selectedInstitution} · ${selectedBranch} · ${selectedSem}`}
                 </span>
-                <span className="text-xs font-normal text-gray-400">({filteredSubjects.length} subjects)</span>
+                <span className="text-xs font-normal text-[#626975]">({filteredSubjects.length} subjects)</span>
               </div>
 
               {isFounderMode && (
                 <button
                   type="button"
                   onClick={handleOpenAddModal}
-                  className="text-xs bg-teal-500 hover:bg-teal-400 text-black px-3.5 py-1.5 rounded-xl flex items-center gap-1.5 font-extrabold cursor-pointer"
+                  className="text-xs bg-[#FF6600] hover:bg-[#e55b00] text-white px-3.5 py-1.5 rounded-[6px] flex items-center gap-1.5 font-bold cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add Subject
                 </button>
@@ -697,10 +697,10 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
             </div>
 
             {filteredSubjects.length === 0 ? (
-              <div className="bg-[#0e1422] p-12 rounded-2xl flex flex-col items-center justify-center text-center border border-dashed border-white/10">
-                <Map className="w-9 h-9 text-gray-600 mb-3" />
-                <h3 className="text-sm font-bold text-gray-200">No subjects match this filter</h3>
-                <p className="text-xs text-gray-400 mt-1 max-w-md">
+              <div className="bg-[#FFFFFF] p-12 rounded-[12px] flex flex-col items-center justify-center text-center border border-[#BDBDBD]">
+                <Map className="w-9 h-9 text-[#626975] mb-3" />
+                <h3 className="text-sm font-bold text-[#172633]">No subjects match this filter</h3>
+                <p className="text-xs text-[#626975] mt-1 max-w-md">
                   Try selecting All Curricula or another Semester (for example, IQTA is in Sem 5 under 2023 Scheme).
                 </p>
               </div>
@@ -715,14 +715,14 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
                     <div
                       key={subject.id}
                       onClick={() => handleSelectSubject(subject)}
-                      className="bg-[#0f1422] hover:bg-[#141c2f] border border-white/10 hover:border-teal-500/40 p-5 rounded-2xl transition-colors cursor-pointer group flex flex-col justify-between min-h-[190px] relative"
+                      className="bg-[#FFFFFF] border border-[#BDBDBD] hover:border-[#004B8D] p-5 rounded-[12px] transition-colors cursor-pointer group flex flex-col justify-between min-h-[190px] relative"
                     >
                       {isFounderMode && (
                         <div className="absolute top-3 right-3 flex items-center gap-1 z-10">
                           <button
                             type="button"
                             onClick={(e) => handleOpenEditModal(e, subject)}
-                            className="w-6 h-6 rounded-lg bg-blue-500 text-black flex items-center justify-center cursor-pointer"
+                            className="w-6 h-6 rounded-[6px] bg-[#004B8D] text-white flex items-center justify-center cursor-pointer"
                             title="Edit subject & syllabus"
                           >
                             <Edit2 className="w-3 h-3" />
@@ -730,7 +730,7 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
                           <button
                             type="button"
                             onClick={(e) => handleDeleteSubject(e, subject.id)}
-                            className="w-6 h-6 rounded-lg bg-rose-500 text-white flex items-center justify-center cursor-pointer"
+                            className="w-6 h-6 rounded-[6px] bg-rose-600 text-white flex items-center justify-center cursor-pointer"
                             title="Delete subject"
                           >
                             <Trash2 className="w-3 h-3" />
@@ -740,46 +740,46 @@ export default function LearningHub({ user, setActiveTab, initialTab = 'videos' 
 
                       <div>
                         <div className="flex items-center gap-2 mb-2.5 flex-wrap">
-                          <span className="text-[10px] font-extrabold bg-teal-500/15 text-teal-300 border border-teal-500/30 px-2 py-0.5 rounded-md font-mono uppercase">
+                          <span className="text-[10px] font-bold bg-[#004B8D]/10 text-[#004B8D] border border-[#004B8D]/25 px-2 py-0.5 rounded-[6px] font-mono uppercase">
                             {subject.code || 'SUB'}
                           </span>
-                          <span className="text-[10px] text-gray-400 font-medium">
+                          <span className="text-[10px] text-[#626975] font-medium">
                             {subject.scheme || 'Scheme-2026'}
                           </span>
                           {isLab && (
-                            <span className="text-[9px] font-bold bg-blue-500/15 text-blue-300 border border-blue-500/30 px-1.5 py-0.5 rounded uppercase">
+                            <span className="text-[9px] font-bold bg-[#376A9B]/15 text-[#376A9B] border border-[#376A9B]/30 px-1.5 py-0.5 rounded-[6px] uppercase">
                               Lab
                             </span>
                           )}
                         </div>
 
-                        <h3 className="text-base font-bold text-white group-hover:text-teal-300 transition-colors line-clamp-2 leading-snug">
+                        <h3 className="text-base font-bold text-[#172633] group-hover:text-[#004B8D] transition-colors line-clamp-2 leading-snug">
                           {subject.name}
                         </h3>
                         {subject.description && (
-                          <p className="text-[11px] text-gray-400 line-clamp-2 mt-1.5 leading-relaxed">
+                          <p className="text-[11px] text-[#626975] line-clamp-2 mt-1.5 leading-relaxed">
                             {subject.description}
                           </p>
                         )}
                       </div>
 
-                      <div className="pt-3 mt-3 border-t border-white/5 space-y-2">
-                        <div className="flex items-center justify-between text-[11px] text-gray-400">
+                      <div className="pt-3 mt-3 border-t border-[#EAEAEA] space-y-2">
+                        <div className="flex items-center justify-between text-[11px] text-[#626975]">
                           <div className="flex items-center gap-2">
-                            <Clock className="w-3.5 h-3.5 text-gray-500" />
+                            <Clock className="w-3.5 h-3.5 text-[#376A9B]" />
                             <span>{subject.credits || 3} Credits</span>
                             <span>·</span>
                             <span>{totalUnits} Units</span>
                           </div>
-                          <div className="flex items-center gap-1 text-teal-400 font-bold">
+                          <div className="flex items-center gap-1 text-[#FF6600] font-bold">
                             <span>Study</span>
                             <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                           </div>
                         </div>
 
                         {completedCount > 0 && (
-                          <div className="w-full h-1 rounded-full bg-white/10 overflow-hidden">
-                            <div className="h-full bg-teal-400" style={{ width: `${pct}%` }} />
+                          <div className="w-full h-1.5 rounded-full bg-[#EAEAEA] overflow-hidden">
+                            <div className="h-full bg-[#004B8D]" style={{ width: `${pct}%` }} />
                           </div>
                         )}
                       </div>

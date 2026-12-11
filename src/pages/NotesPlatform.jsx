@@ -477,30 +477,29 @@ export default function NotesPlatform({ user, setActiveTab, initialBranch, initi
   });
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="learning-hub-theme space-y-6 animate-fade-in p-4 sm:p-6 rounded-2xl">
       
       {/* Top Subportal Toggle Switch: Semester Mid/End Papers vs Company Placement Drives */}
-      <div className="flex flex-wrap items-center gap-3 p-1.5 bg-black/40 border border-white/10 rounded-2xl w-fit">
+      <div className="flex flex-wrap items-center gap-2 p-1.5 bg-[#FFFFFF] border border-[#BDBDBD] rounded-[12px] w-fit">
         <button
           onClick={() => setSubPortal('semester')}
-          className={`px-5 py-2.5 rounded-xl font-extrabold text-xs flex items-center gap-2 transition-all cursor-pointer ${
+          className={`px-4 py-2 rounded-[8px] font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer ${
             subPortal === 'semester'
-              ? 'bg-brand-teal text-black shadow-md'
-              : 'text-gray-400 hover:text-white hover:bg-white/5'
+              ? 'bg-[#004B8D] text-white'
+              : 'text-[#626975] hover:text-[#172633] hover:bg-[#EAEAEA]'
           }`}
         >
-          <BookOpen className="w-4 h-4" /> 🎓 Semester Mid & End Exam Papers
+          <BookOpen className="w-4 h-4" /> Semester Mid & End Exam Papers
         </button>
         <button
           onClick={() => setSubPortal('company_drives')}
-          className={`px-5 py-2.5 rounded-xl font-extrabold text-xs flex items-center gap-2 transition-all cursor-pointer ${
+          className={`px-4 py-2 rounded-[8px] font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer ${
             subPortal === 'company_drives'
-              ? 'bg-brand-teal text-black shadow-md'
-              : 'text-gray-400 hover:text-white hover:bg-white/5'
+              ? 'bg-[#004B8D] text-white'
+              : 'text-[#626975] hover:text-[#172633] hover:bg-[#EAEAEA]'
           }`}
         >
-          <Building2 className="w-4 h-4 text-purple-400" /> 🏢 Company Placement Drives (TCS, Accenture, etc.)
-          <span className="text-[9px] bg-brand-pink/20 text-brand-pink border border-brand-pink/40 px-1.5 py-0.2 rounded font-black uppercase">HOT</span>
+          <Building2 className="w-4 h-4" /> Company Placement Drives (TCS, Accenture, etc.)
         </button>
       </div>
 
@@ -512,8 +511,8 @@ export default function NotesPlatform({ user, setActiveTab, initialBranch, initi
       {/* SUBPORTAL 1: SEMESTER PAPERS & NOTES */}
       {subPortal === 'semester' && (
         <>
-          {/* Search and Filters Header — Design B: Compact Dropdowns Bar (Matches LearningHub) */}
-          <div className="bg-[#0e1422]/95 border border-white/10 rounded-2xl p-4 shadow-xl backdrop-blur-xl">
+          {/* Search and Filters Header */}
+          <div className="bg-[#FFFFFF] border border-[#BDBDBD] rounded-[12px] p-4">
             <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
               
               {/* Left Side: Compact Dropdown Selectors & Founder View Mode */}
@@ -744,20 +743,20 @@ export default function NotesPlatform({ user, setActiveTab, initialBranch, initi
             {viewMode === 'library' ? "No notes found. Upload one!" : "Your recycle bin is empty."}
           </div>
         ) : filteredNotes.map((note) => (
-          <div key={note.id} className="glass-panel glass-panel-hover p-6 rounded-2xl flex flex-col justify-between h-64">
+          <div key={note.id} className="bg-[#FFFFFF] border border-[#BDBDBD] hover:border-[#004B8D] transition-colors p-5 rounded-[12px] flex flex-col justify-between h-64">
             
             {/* Note Content Header */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-[9px] bg-brand-blue/15 text-brand-blue border border-white/10 px-2 py-0.5 rounded font-bold tracking-wide">
+                <span className="text-[10px] bg-[#004B8D]/10 text-[#004B8D] border border-[#004B8D]/25 px-2 py-0.5 rounded-[6px] font-bold tracking-wide">
                   {note.subject}
                 </span>
-                <span className="text-[10px] text-gray-500 font-semibold">{note.size || '-- MB'}</span>
+                <span className="text-[10px] text-[#626975] font-semibold">{note.size || '-- MB'}</span>
               </div>
-              <h4 className="text-sm font-bold text-gray-100 leading-normal line-clamp-2">
+              <h4 className="text-sm font-bold text-[#172633] leading-normal line-clamp-2">
                 {note.title}
               </h4>
-              <div className="flex items-center gap-2 text-[10px] text-gray-500 font-semibold">
+              <div className="flex items-center gap-2 text-[10px] text-[#626975] font-semibold">
                 <span>{note.type || 'Uploaded File'}</span>
                 <span className="flex items-center">•</span>
                 <span>{note.downloads || 0} downloads</span>
@@ -765,8 +764,8 @@ export default function NotesPlatform({ user, setActiveTab, initialBranch, initi
             </div>
 
             {/* Actions Footer */}
-            <div className="flex items-center justify-between border-t border-white/5 pt-4 mt-2">
-              <span className="text-[10px] text-gray-500 font-medium">Uploaded {note.date}</span>
+            <div className="flex items-center justify-between border-t border-[#EAEAEA] pt-3 mt-2">
+              <span className="text-[10px] text-[#626975] font-medium">Uploaded {note.date}</span>
               <div className="flex items-center gap-1.5">
                 <button 
                   onClick={() => handleEnhanceClick(note)}

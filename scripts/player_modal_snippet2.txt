@@ -1,0 +1,35 @@
+="text-[10px] font-black uppercase text-brand-teal tracking-wider block">
+                    {activeVideo.subject?.subjectName} ({activeVideo.subject?.subjectCode})
+                  </span>
+                  <h3 className="text-sm sm:text-base font-extrabold text-white truncate">
+                    {activeVideo.video.title}
+                  </h3>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={activeVideo.video.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/30 transition-all cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Open in YouTube ↗</span>
+                </a>
+                <button
+                  onClick={() => setActiveVideo(null)}
+                  className="p-2 rounded-full bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Video iFrame */}
+            <div className="relative w-full aspect-video bg-black flex items-center justify-center">
+              <iframe
+                src={getYouTubeEmbedUrl(activeVideo.video.url)}
+                title={activeVideo.video.title}
+                className="w-full h-full border-0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gy

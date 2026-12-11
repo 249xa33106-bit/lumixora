@@ -1,0 +1,220 @@
+--- Line 277: https://www.youtube.com/playlist?list=PLxCzCOWd7aiFAN6I8C9AzFiPrgPM6wDLy ---
+    "channel": "Gate Smashers",
+    "url": "https://www.youtube.com/watch?v=kBdlM6hNDAE",
+    "duration": "6h 15m",
+    "views": "2.1M"
+  },
+  "playlistUrl": "https://www.youtube.com/playlist?list=PLxCzCOWd7aiFAN6I8C9AzFiPrgPM6wDLy",
+  "units": [
+    {
+
+
+--- Line 297: https://www.youtube.com/watch?v=gbV_G7u_g_Y ---
+        {
+          "id": "v-dbms-u1-2",
+          "title": "ER Diagram: Entity, Attributes, Relationship Types & Cardinality with Solved Examples",
+          "channel": "Gate Smashers",
+          "duration": "24:40",
+          "url": "https://www.youtube.com/watch?v=gbV_G7u_g_Y",
+          "summary": "Strong/weak entity sets, composite/multivalued attributes, primary/foreign keys, ER to relational schema mapping."
+        }
+
+
+--- Line 312: https://www.youtube.com/watch?v=yL_7_kC6w3s ---
+        {
+          "id": "v-dbms-u2-1",
+          "title": "Relational Algebra: Selection, Projection, Cross Product, Natural Join & Division",
+          "channel": "Gate Smashers",
+          "duration": "28:10",
+          "url": "https://www.youtube.com/watch?v=yL_7_kC6w3s",
+          "summary": "Procedural query language operations, theta join, outer join, and university schema queries."
+        },
+
+
+--- Line 335: https://www.youtube.com/watch?v=5fs1PRflmD8 ---
+        {
+          "id": "v-dbms-u3-1",
+          "title": "Functional Dependencies, Candidate Key Finding & Closure of Attribute Sets",
+          "channel": "Gate Smashers",
+          "duration": "22:30",
+          "url": "https://www.youtube.com/watch?v=5fs1PRflmD8",
+          "summary": "Armstrong axioms, attribute closure algorithm, finding candidate keys of relational schema."
+        },
+
+
+--- Line 358: https://www.youtube.com/watch?v=a3fI_j8B_rM ---
+        {
+          "id": "v-dbms-u4-1",
+          "title": "ACID Properties of Transactions & Transaction State Diagram",
+          "channel": "Gate Smashers",
+          "duration": "16:40",
+          "url": "https://www.youtube.com/watch?v=a3fI_j8B_rM",
+          "summary": "Atomicity, Consistency, Isolation, Durability with real-world banking transaction flow."
+        },
+
+
+--- Line 366: https://www.youtube.com/watch?v=7hR9qQ0H6nI ---
+        {
+          "id": "v-dbms-u4-2",
+          "title": "Conflict Serializability & Precedence Graph (Testing Serializability)",
+          "channel": "Gate Smashers",
+          "duration": "21:50",
+          "url": "https://www.youtube.com/watch?v=7hR9qQ0H6nI",
+          "summary": "Read-write conflicts, cycle detection in precedence graph, and strict schedules."
+        },
+
+
+--- Line 374: https://www.youtube.com/watch?v=gT_u4m9L0vM ---
+        {
+          "id": "v-dbms-u4-3",
+          "title": "Concurrency Control Protocols: Two Phase Locking (Strict 2PL, Rigorous 2PL) & Timestamp Ordering",
+          "channel": "Gate Smashers",
+          "duration": "26:20",
+          "url": "https://www.youtube.com/watch?v=gT_u4m9L0vM",
+          "summary": "Growing phase, shrinking phase, lock conversion, cascading abort prevention, and Thomas write rule."
+        }
+
+
+--- Line 389: https://www.youtube.com/watch?v=T_rG_q0uK4w ---
+        {
+          "id": "v-dbms-u5-1",
+          "title": "Indexing in Databases: Primary, Secondary, Clustered & Dense vs Sparse Indexing",
+          "channel": "Gate Smashers",
+          "duration": "24:10",
+          "url": "https://www.youtube.com/watch?v=T_rG_q0uK4w",
+          "summary": "Data blocks, index records, block access calculations, and multi-level indexing."
+        },
+
+
+--- Line 454: https://www.youtube.com/watch?v=ovS7Wmg9N_I ---
+        {
+          "id": "v-os-u1-2",
+          "title": "Process State Transition Diagram & Process Control Block (PCB)",
+          "channel": "Gate Smashers",
+          "duration": "16:40",
+          "url": "https://www.youtube.com/watch?v=ovS7Wmg9N_I",
+          "summary": "New, Ready, Running, Waiting, Terminated states, context switching overhead and scheduler types."
+        }
+
+
+--- Line 469: https://www.youtube.com/watch?v=zFnrUVqti3M ---
+        {
+          "id": "v-os-u2-1",
+          "title": "CPU Scheduling Algorithms: FCFS, SJF, SRTF Solved with Gantt Chart",
+          "channel": "Gate Smashers",
+          "duration": "28:30",
+          "url": "https://www.youtube.com/watch?v=zFnrUVqti3M",
+          "summary": "Average turnaround time, waiting time, response time calculations and Convoy Effect in FCFS."
+        },
+
+
+--- Line 477: https://www.youtube.com/watch?v=TxjIlNYRZ5E ---
+        {
+          "id": "v-os-u2-2",
+          "title": "Round Robin CPU Scheduling Algorithm with Time Quantum & Solved Numerical",
+          "channel": "Gate Smashers",
+          "duration": "22:15",
+          "url": "https://www.youtube.com/watch?v=TxjIlNYRZ5E",
+          "summary": "Impact of time quantum size, context switch frequency, and average waiting time calculations."
+        }
+
+
+--- Line 492: https://www.youtube.com/watch?v=1r_7iLq9F0w ---
+        {
+          "id": "v-os-u3-1",
+          "title": "Critical Section Problem, Race Conditions & Peterson's Solution Algorithm",
+          "channel": "Gate Smashers",
+          "duration": "21:40",
+          "url": "https://www.youtube.com/watch?v=1r_7iLq9F0w",
+          "summary": "Mutual exclusion, progress, and bounded waiting criteria satisfied by software solutions."
+        },
+
+
+--- Line 500: https://www.youtube.com/watch?v=XDE0z0b_yE4 ---
+        {
+          "id": "v-os-u3-2",
+          "title": "Semaphores in OS: Binary vs Counting Semaphores & Producer-Consumer Problem",
+          "channel": "Gate Smashers",
+          "duration": "25:10",
+          "url": "https://www.youtube.com/watch?v=XDE0z0b_yE4",
+          "summary": "Wait() and Signal() atomic operations, mutex implementation, and buffer synchronization."
+        },
+
+
+--- Line 523: https://www.youtube.com/watch?v=pJ6myTV3ca8 ---
+        {
+          "id": "v-os-u4-1",
+          "title": "Paging in OS: Logical to Physical Address Translation & Page Table Architecture",
+          "channel": "Gate Smashers",
+          "duration": "27:15",
+          "url": "https://www.youtube.com/watch?v=pJ6myTV3ca8",
+          "summary": "Page number, page offset, frame number, MMU translation, and TLB hit ratio calculations."
+        },
+
+
+--- Line 531: https://www.youtube.com/watch?v=8XFEb8pQ2n4 ---
+        {
+          "id": "v-os-u4-2",
+          "title": "Page Replacement Algorithms: FIFO, Optimal, LRU & Belady's Anomaly Solved Problems",
+          "channel": "Gate Smashers",
+          "duration": "31:20",
+          "url": "https://www.youtube.com/watch?v=8XFEb8pQ2n4",
+          "summary": "Page fault frequency comparison, stack algorithms, and Belady anomaly illustration in FIFO."
+        }
+
+
+--- Line 546: https://www.youtube.com/watch?v=5aK8a5L0mP4 ---
+        {
+          "id": "v-os-u5-1",
+          "title": "File Allocation Methods: Contiguous, Linked & Inode Indexed Allocation",
+          "channel": "Gate Smashers",
+          "duration": "23:30",
+          "url": "https://www.youtube.com/watch?v=5aK8a5L0mP4",
+          "summary": "External fragmentation in contiguous allocation, pointer overhead in linked, and Unix inode structures."
+        },
+
+
+--- Line 554: https://www.youtube.com/watch?v=9_zW7L_v8K4 ---
+        {
+          "id": "v-os-u5-2",
+          "title": "Disk Scheduling Algorithms: FCFS, SSTF, SCAN, C-SCAN Solved with Total Head Movements",
+          "channel": "Gate Smashers",
+          "duration": "26:50",
+          "url": "https://www.youtube.com/watch?v=9_zW7L_v8K4",
+          "summary": "Seek time calculation, cylinder tracks traversal, and algorithm efficiency comparison."
+        }
+
+
+--- Line 582: https://www.youtube.com/watch?v=Jm3U49XWv3c ---
+    description: 'Value Education, Self-Exploration, Continuous Happiness & Prosperity, Harmony in the Human Being (Self & Body), Harmony in Family & Society (Trust & Respect), Harmony in Nature & Existence (4 Orders of Nature), and Professional Ethics.',
+    thumbnail: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?q=80&w=1000',
+    oneShotVideo: {
+      title: 'Universal Human Values (UHV) Complete One-Shot Revision Marathon',
+      channel: 'Gate Smashers / AICTE UHV',
+      url: 'https://www.youtube.com/watch?v=Jm3U49XWv3c',
+      duration: '4h 45m',
+      views: '850K'
+
+
+--- Line 586: https://www.youtube.com/playlist?list=PLxCzCOWd7aiE49ZgYgV3sF2xQ2z4gT3sX ---
+      channel: 'Gate Smashers / AICTE UHV',
+      url: 'https://www.youtube.com/watch?v=Jm3U49XWv3c',
+      duration: '4h 45m',
+      views: '850K'
+    },
+    playlistUrl: 'https://www.youtube.com/playlist?list=PLxCzCOWd7aiE49ZgYgV3sF2xQ2z4gT3sX',
+    units: [
+      {
+
+
+--- Line 598: https://www.youtube.com/watch?v=e_wK3b6Fk2s ---
+          {
+            id: 'v-uhv-u1-1',
+            title: 'Value Education, Right Understanding, Relationship & Physical Facility',
+            channel: 'Gate Smashers',
+            duration: '18:30',
+            url: 'https://www.youtube.com/watch?v=e_wK3b6Fk2s',
+            summary: 'Understanding the triad of Right Understanding, Relationship (with humans) and Physical Facilities (with nature) for holistic happiness.'
+          },
+
+
