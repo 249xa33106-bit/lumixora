@@ -652,6 +652,11 @@ export const buildAggregatedNotifications = (usersList = [], remoteNotifs = [], 
     const role = n.role || meta.role || 'user';
     const type = n.type || meta.type || 'login';
 
+    // Suppress orphan/anonymous register or login notices lacking both email and real scholar name
+    if ((type === 'register' || type === 'login') && !email && cleanName === 'Scholar') {
+      return;
+    }
+
     // Deduplicate by content fingerprint
     const fingerprint = `${type}_${email}_${testTitle || details}_${Math.round(rawTime / 10000)}`;
     if (seenFingerprints.has(fingerprint)) return;
@@ -718,17 +723,18 @@ export const buildAggregatedNotifications = (usersList = [], remoteNotifs = [], 
     if (!u || u.is_deleted || u.is_blocked) return;
     const email = (u.email || '').toLowerCase().trim();
     if (
+      !email ||
+      !email.includes('@') ||
       email.includes('@scholar.lumixora.com') ||
       email.includes('anonymous') ||
       /^[a-z0-9]{18,}@/i.test(email) ||
       email.startsWith('guest_')
     ) return;
 
-    const rawTime = (u.created_at_raw ? u.created_at_raw : null) || (u.last_login ? new Date(u.last_login).getTime() : null) || parseItemTime(u);
-    if (!rawTime) return;
-
     const roll = u.rollNumber || (email.endsWith('@gprec.ac.in') ? email.split('@')[0].toUpperCase() : '');
     const cleanName = cleanScholarName(u.name, email);
+    const rawTime = (u.created_at_raw ? u.created_at_raw : null) || (u.last_login ? new Date(u.last_login).getTime() : null) || (u.created_at || u.createdAt || u.timestamp ? parseItemTime(u) : null);
+    if (!rawTime || isNaN(rawTime)) return;
     const dept = u.department || u.branch || 'CSM';
     const col = u.college || 'GPREC';
 

@@ -412,6 +412,13 @@ export default function LandingPage({ onLoginClick }) {
           <div className="hidden lg:flex items-center gap-3 shrink-0">
             <button
               type="button"
+              onClick={() => onLoginClick?.('intern')}
+              className="px-3.5 py-2 rounded-lg border border-[#C89B3C]/50 text-xs font-semibold text-[#0B1B3B] hover:bg-[#C89B3C]/10 transition-colors cursor-pointer"
+            >
+              Intern Login
+            </button>
+            <button
+              type="button"
               onClick={triggerStudentAuth}
               className="px-4 py-2 text-sm font-semibold text-[#0B1B3B] hover:text-[#2D5BFF] transition-colors cursor-pointer"
             >
@@ -455,7 +462,10 @@ export default function LandingPage({ onLoginClick }) {
             <button type="button" onClick={() => { setMobileMenuOpen(false); setShowTeamPortal(true); }} className="block w-full text-left py-2 text-sm font-medium text-[#0B1B3B]">
               About Us
             </button>
-            <div className="pt-2 border-t border-[#0B1B3B]/10 flex gap-3">
+            <div className="pt-2 border-t border-[#0B1B3B]/10 flex flex-wrap gap-2">
+              <button type="button" onClick={() => onLoginClick?.('intern')} className="flex-1 py-2.5 rounded-lg border border-[#C89B3C]/50 text-xs font-semibold text-[#0B1B3B]">
+                Intern Login
+              </button>
               <button type="button" onClick={triggerStudentAuth} className="flex-1 py-2.5 rounded-lg border border-[#0B1B3B]/20 text-sm font-semibold text-[#0B1B3B]">
                 Login
               </button>
@@ -1171,6 +1181,7 @@ export default function LandingPage({ onLoginClick }) {
       )}
       {showDiagnosticModal && (
         <PlacementGapDiagnosticModal
+          isOpen={showDiagnosticModal}
           onClose={() => setShowDiagnosticModal(false)}
           onStartJourney={triggerStudentAuth}
         />

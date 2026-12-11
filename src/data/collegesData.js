@@ -499,6 +499,8 @@ export const CORE_TEAMMATE_IDENTIFIERS = new Set([
   'manasa@lumixora.com',
   // Bandi Meghana (UI/UX Designer)
   'meghana@lumixora.com',
+  '259xa05013@gprec.ac.in',
+  '259xa05013',
   // Y. Usha Sree (AI & Innovation Lead)
   'ushasree@lumixora.com',
   // Shaik Tousif Basha (Lead — AI Solutions)

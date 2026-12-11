@@ -55,6 +55,7 @@ import FounderAmbassadorManager from '../components/FounderAmbassadorManager';
 import FounderRevenueManager from '../components/FounderRevenueManager';
 import AdminEmailCommandCenter from '../components/AdminEmailCommandCenter';
 import InternshipPortal from './InternshipPortal';
+import FounderOsShell from '../components/founder/FounderOsShell';
 import { KNOWN_PAID_EMAILS } from '../data/collegesData';
 import { 
   buildAggregatedNotifications, 
@@ -105,7 +106,7 @@ import FounderCollegesManager from '../components/FounderCollegesManager';
 import FounderClubsManager from '../components/FounderClubsManager';
 import FounderFeedbackManager from '../components/FounderFeedbackManager';
 import FounderLoginAuditManager from '../components/FounderLoginAuditManager';
-import { DEFAULT_COLLEGES, mergeCollegesWithDefaults, fetchCollegesFromSupabase, getStoredCustomColleges, isGprecScholar, hasPaidCollegeFee, isAnjum, isExemptFromPayment } from '../data/collegesData';
+import { DEFAULT_COLLEGES, mergeCollegesWithDefaults, fetchCollegesFromSupabase, getStoredCustomColleges, isGprecScholar, hasPaidCollegeFee, isAnjum, isExemptFromPayment, isTeammateUser } from '../data/collegesData';
 
 // --- Mentor Connect & Doubt Manager ---
 function FounderDoubtManager() {
@@ -241,6 +242,8 @@ function FounderDoubtManager() {
 }
 
 export default function FounderPortal({ user, setActiveTab }) {
+  const [founderOsSection, setFounderOsSection] = useState('command');
+  const [founderDarkMode, setFounderDarkMode] = useState(false);
   const { addToast } = useToast();
   const [usersList, setUsersList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -429,6 +432,7 @@ export default function FounderPortal({ user, setActiveTab }) {
     setLoading(true);
     try {
       const mergedMap = new Map();
+      const idToMapKey = new Map();
 
       // 1. Preload active logged-in user from localStorage
       try {
@@ -581,6 +585,8 @@ export default function FounderPortal({ user, setActiveTab }) {
             }
             const mapKey = (u.email || userId).toLowerCase().trim();
             mergedMap.set(mapKey, userObj);
+            if (u.id) idToMapKey.set(String(u.id).toLowerCase().trim(), mapKey);
+            if (u.uid) idToMapKey.set(String(u.uid).toLowerCase().trim(), mapKey);
           });
         }
       } catch (e) {}
@@ -596,10 +602,13 @@ export default function FounderPortal({ user, setActiveTab }) {
           if (!snap || !snap.forEach) return;
           snap.forEach(docSnap => {
             const u = docSnap.data() || {};
-            const key = (u.email || docSnap.id).toLowerCase().trim();
-            const existing = mergedMap.get(key) || (u.email ? mergedMap.get(u.email.toLowerCase().trim()) : null);
+            const docIdLower = String(docSnap.id || '').toLowerCase().trim();
+            const key = (u.email || docIdLower).toLowerCase().trim();
+            const matchedEmailKey = idToMapKey.get(docIdLower);
+            const existing = mergedMap.get(key) || (u.email ? mergedMap.get(u.email.toLowerCase().trim()) : null) || (matchedEmailKey ? mergedMap.get(matchedEmailKey) : null);
             const parsedFb = parseProfileName(u.name || u.displayName);
-            const cleanFbName = u.cleanName || parsedFb.name || (u.name && !u.name.includes('{') ? u.name : 'Scholar');
+            const rawFbName = u.cleanName || parsedFb.name || (u.name && !u.name.includes('{') ? u.name : '');
+            const cleanFbName = rawFbName || (u.email ? cleanScholarName('', u.email) : 'Scholar');
             const college = u.college || parsedFb.college || 'GPREC';
             const department = u.department || u.branch || parsedFb.department || 'CSE';
             const year = u.year || parsedFb.year || '1st Year';
@@ -632,6 +641,14 @@ export default function FounderPortal({ user, setActiveTab }) {
                 if (u.feePaidAt || parsedFb.feePaidAt) existing.feePaidAt = u.feePaidAt || parsedFb.feePaidAt;
               }
             } else {
+              // Skip orphan/partial Firestore docs with neither email nor real name
+              if (!u.email && (!rawFbName || rawFbName.toLowerCase() === 'scholar')) {
+                return;
+              }
+              const fbCreatedRaw = u.createdAt || u.created_at || null;
+              const fbCreatedTs = fbCreatedRaw
+                ? (typeof fbCreatedRaw?.toMillis === 'function' ? fbCreatedRaw.toMillis() : (fbCreatedRaw?.seconds ? fbCreatedRaw.seconds * 1000 : new Date(fbCreatedRaw).getTime()))
+                : null;
               const newObj = {
                 id: docSnap.id,
                 uid: docSnap.id,
@@ -651,7 +668,8 @@ export default function FounderPortal({ user, setActiveTab }) {
                 level: u.level || 1,
                 coins: u.coins || 100,
                 streak: u.streak || 1,
-                created_at: u.createdAt || u.created_at || new Date().toISOString(),
+                created_at: fbCreatedTs && !isNaN(fbCreatedTs) ? new Date(fbCreatedTs).toISOString() : null,
+                created_at_raw: fbCreatedTs && !isNaN(fbCreatedTs) ? fbCreatedTs : null,
                 last_login: u.last_login || u.lastActive || u.updated_at || null,
                 source: 'Firebase',
                 badges: u.badges || [],
@@ -1368,6 +1386,8 @@ export default function FounderPortal({ user, setActiveTab }) {
     });
 
     const totalRevenue = paidScholars.reduce((acc, u) => {
+      const txId = u.feeTxId || u.metadata?.feeTxId || '';
+      if (txId === 'FOUNDER_VERIFIED_ACCESS') return acc;
       const amt = Number(u.feeAmount || u.metadata?.feeAmount || 10);
       return acc + (isNaN(amt) || amt <= 0 ? 10 : amt);
     }, 0);
@@ -1688,6 +1708,58 @@ export default function FounderPortal({ user, setActiveTab }) {
     } catch (err) {
       console.error('Verify Paid error:', err);
       addToast({ message: 'Failed to verify user payment.', type: 'error' });
+    }
+  };
+
+  /**
+   * Promotes or demotes a user as an authorized Lumixora Teammate across Supabase, Firestore, and local view.
+   */
+  const handleToggleTeammate = async (userObj) => {
+    if (!userObj || userObj.role === 'founder') return;
+    const email = (userObj.email || '').toLowerCase().trim();
+    const currentlyTeammate = userObj.role === 'teammate' || isTeammateUser(userObj);
+    const nextRole = currentlyTeammate ? 'user' : 'teammate';
+
+    try {
+      const updates = { role: nextRole };
+      if (userObj.id) {
+        try { await supabase.from('users').update(updates).eq('id', userObj.id); } catch (_) {}
+      }
+      if (email) {
+        try { await supabase.from('users').update(updates).ilike('email', email); } catch (_) {}
+      }
+      try {
+        if (db) {
+          if (userObj.uid || userObj.id) {
+            await setDoc(doc(db, 'users', userObj.uid || userObj.id), updates, { merge: true });
+            await setDoc(doc(db, 'Users', userObj.uid || userObj.id), updates, { merge: true });
+          }
+          if (email) {
+            const q = query(collection(db, 'users'), where('email', '==', email));
+            const snap = await getDocs(q);
+            snap.forEach(async (d) => {
+              await setDoc(doc(db, 'users', d.id), updates, { merge: true });
+              await setDoc(doc(db, 'Users', d.id), updates, { merge: true });
+            });
+          }
+        }
+      } catch (_) {}
+
+      setUsersList(prev => prev.map(u => {
+        const uEmail = (u.email || '').toLowerCase().trim();
+        const isMatch = (u.id && u.id === userObj.id) || (u.uid && u.uid === userObj.uid) || (email && uEmail === email);
+        return isMatch ? { ...u, role: nextRole } : u;
+      }));
+
+      addToast({
+        message: nextRole === 'teammate'
+          ? `Authorized ${cleanScholarName(userObj.name, email)} as a Lumixora Teammate!`
+          : `Reverted ${cleanScholarName(userObj.name, email)} to Student role.`,
+        type: 'success'
+      });
+    } catch (err) {
+      console.error('Toggle Teammate error:', err);
+      addToast({ message: 'Failed to update teammate status.', type: 'error' });
     }
   };
 
@@ -2464,17 +2536,36 @@ export default function FounderPortal({ user, setActiveTab }) {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-12 animate-fade-in text-[var(--text-main)]">
-      
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-        <div>
-          <h1 className="text-[32px] font-sora font-bold text-[var(--text-main)] uppercase tracking-tight leading-[1.1] flex items-center gap-2">
-            <span>Founder Control Deck</span>
-          </h1>
-          <p className="text-[14px] font-inter text-[var(--text-secondary)] mt-2 font-normal leading-relaxed max-w-2xl">
-            Authorized admin control room to oversee platform scholars, manage tests, and maintain platform security.
-          </p>
-        </div>
+      <FounderOsShell
+        user={user}
+        activeSection={founderOsSection}
+        onSelectSection={(sec) => {
+          setFounderOsSection(sec);
+          if (sec === 'scholars') {
+            document.getElementById('founder-scholars-directory')?.scrollIntoView({ behavior: 'smooth' });
+          } else if (sec === 'communications') {
+            setShowEmailCommandCenter?.(true);
+          }
+        }}
+        searchQuery={searchTerm}
+        onSearchChange={setSearchTerm}
+        unreadNotifications={unreadCount || 0}
+        onOpenNotifications={() => setShowNotifDropdown(true)}
+        darkMode={founderDarkMode}
+        onToggleDarkMode={() => setFounderDarkMode((d) => !d)}
+        totalScholars={(usersList || []).length}
+        totalRevenue={0}
+        totalAura={(usersList || []).reduce((acc, u) => acc + (Number(u.auraPoints || u.ap || 0)), 0)}
+        totalSynaptic={(usersList || []).reduce((acc, u) => acc + (Number(u.synapticCoins || u.sc || 0)), 0)}
+        activeUsersCount={(usersList || []).filter((u) => u.isOnline || u.status === 'active').length || (usersList || []).length}
+        onNavigateTab={setActiveTab}
+        onOpenEmailCommand={() => setShowEmailCommandCenter?.(true)}
+        onOpenReports={() => document.getElementById('founder-scholars-directory')?.scrollIntoView({ behavior: 'smooth' })}
+        onOpenAdvancedControl={() => document.getElementById('founder-scholars-directory')?.scrollIntoView({ behavior: 'smooth' })}
+      />
+
+      {/* Legacy Action Bar */}
+      <div className="flex flex-col sm:flex-row justify-end items-start sm:items-center gap-4 mb-4">
 
         {/* Action Header Buttons */}
         <div className="flex items-center gap-3 shrink-0">
@@ -3189,6 +3280,11 @@ export default function FounderPortal({ user, setActiveTab }) {
                               Access Allowed (Paid ₹10)
                             </span>
                           )}
+                          {u.role !== 'founder' && isTeammateUser(u) && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                              Teammate ⚡
+                            </span>
+                          )}
                           {u.created_at_raw && (Date.now() - u.created_at_raw) <= 24 * 60 * 60 * 1000 && (
                             <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-green-500/20 text-green-400 border border-green-500/30 animate-pulse">
                               NEW
@@ -3285,6 +3381,19 @@ export default function FounderPortal({ user, setActiveTab }) {
                             className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500 hover:text-white font-bold text-[10px] tracking-wide transition-all cursor-pointer flex items-center gap-1 shadow-sm"
                           >
                             <CheckCircle className="w-3 h-3 text-emerald-400" /> Verify Paid
+                          </button>
+                        )}
+                        {u.role !== 'founder' && (
+                          <button
+                            onClick={() => handleToggleTeammate(u)}
+                            title={isTeammateUser(u) ? 'Revoke Teammate Access' : 'Allow as Lumixora Teammate'}
+                            className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold tracking-wide border transition-all cursor-pointer flex items-center gap-1 ${
+                              isTeammateUser(u)
+                                ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500 hover:text-white'
+                                : 'bg-amber-500/10 border-amber-500/40 text-amber-300 hover:bg-amber-500 hover:text-white'
+                            }`}
+                          >
+                            <Zap className="w-3 h-3" /> {isTeammateUser(u) ? 'Teammate ✓' : 'Allow Teammate'}
                           </button>
                         )}
                         {u.role !== 'founder' && (

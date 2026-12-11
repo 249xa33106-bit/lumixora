@@ -1103,10 +1103,20 @@ export default function LumixoraInternPortal({ user, setActiveTab, onBackHome, f
   const currentInternId = session?.id || 'LMX-B01-1726';
   const REQUIRED_TASKS_THRESHOLD = 12;
 
-  // A task is completed when it has been submitted and approved or scored >= 70 by Founder
+  // A task is completed when it has been submitted and approved or scored >= 70 by Founder for this specific intern
   const approvedTasksCount = useMemo(() => {
-    return submissions.filter(s => s.status === 'approved' || (s.score && Number(s.score) >= 70)).length;
-  }, [submissions]);
+    const targetEmail = (session?.email || '').toLowerCase().trim();
+    const targetId = (currentInternId || session?.uid || '').toLowerCase().trim();
+    return submissions.filter((s) => {
+      const isApproved = s.status === 'approved' || (s.score && Number(s.score) >= 70);
+      if (!isApproved) return false;
+      const subEmail = (s.internEmail || s.email || '').toLowerCase().trim();
+      const subId = (s.internId || s.uid || s.userId || '').toLowerCase().trim();
+      if (targetId && subId) return subId === targetId;
+      if (targetEmail && subEmail) return subEmail === targetEmail;
+      return !targetId && !targetEmail;
+    }).length;
+  }, [submissions, currentInternId, session?.email, session?.uid]);
 
   const hasCompletedRequiredTasks = approvedTasksCount >= REQUIRED_TASKS_THRESHOLD;
 

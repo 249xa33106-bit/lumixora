@@ -72,6 +72,7 @@ export const ALL_TEAM_MEMBERS = [
     gradient: 'from-amber-400 via-orange-500 to-rose-500',
     color: 'amber',
     email: 'meghana@lumixora.com',
+    altEmails: ['259xa05013@gprec.ac.in'],
     status: 'Active • Design System & Tokens',
     bio: 'Designs intuitive, student-centric user experiences and interactive interfaces across Lumixora. Specializes in design systems, responsive layouts, usability research, and modern UI/UX workflows.',
     highlights: [
@@ -1465,7 +1466,13 @@ export default function TeamWorkspacePortal({ user, setActiveTab }) {
                     {/* 3x3 Responsive Grid of All 9 Members */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 min-h-[500px]">
                     {teamMembers.map(member => {
-                      const isCurrentUser = member.id === 'sowban' || (user?.email && member.email && user.email.toLowerCase() === member.email.toLowerCase());
+                      const userEmailLower = user?.email?.toLowerCase();
+                      const isCurrentUser = member.id === 'sowban' || (
+                        userEmailLower && (
+                          member.email?.toLowerCase() === userEmailLower ||
+                          (Array.isArray(member.altEmails) && member.altEmails.some(e => e.toLowerCase() === userEmailLower))
+                        )
+                      );
                       const isSpeaking = activeSpeakerId === member.id;
                       
                       return (

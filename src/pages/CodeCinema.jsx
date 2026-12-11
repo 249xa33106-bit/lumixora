@@ -1885,6 +1885,12 @@ export default function CodeCinema({ setActiveTab, user }) {
   const [countdownNumber, setCountdownNumber] = useState(null);
   const [cameraAngle, setCameraAngle] = useState('dual'); // 'dual' | 'radar' | 'teleprompter'
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showSubtitles, setShowSubtitles] = useState(true);
+  const [isWidescreen, setIsWidescreen] = useState(true);
+  const [lightsDimmed, setLightsDimmed] = useState(true);
+  const [showEndCredits, setShowEndCredits] = useState(false);
+  const [showIntermissionQuiz, setShowIntermissionQuiz] = useState(false);
+  const [quizAnswered, setQuizAnswered] = useState(null);
   
   // Code-to-Movie Director Studio Modal
   const [isDirectorStudioOpen, setIsDirectorStudioOpen] = useState(false);
@@ -1941,6 +1947,9 @@ export default function CodeCinema({ setActiveTab, user }) {
   // Reset timeline on film or chapter change
   useEffect(() => {
     setTimelineTime(0);
+    setShowEndCredits(false);
+    setShowIntermissionQuiz(false);
+    setQuizAnswered(null);
     if (cinemaStage !== 'premiere') {
       setCinemaStage('playing');
     }
@@ -1956,6 +1965,11 @@ export default function CodeCinema({ setActiveTab, user }) {
           if (next >= chapterDuration) {
             setCinemaStage('paused');
             cinemaAudio.stopScore();
+            if (selectedChapterIndex >= film.chapters.length - 1) {
+              setShowEndCredits(true);
+            } else {
+              setShowIntermissionQuiz(true);
+            }
             return chapterDuration;
           }
           return next;
@@ -1963,7 +1977,7 @@ export default function CodeCinema({ setActiveTab, user }) {
       }, 100);
     }
     return () => clearInterval(interval);
-  }, [isPlaying, chapterDuration, playbackSpeed]);
+  }, [isPlaying, chapterDuration, playbackSpeed, selectedChapterIndex, film.chapters.length]);
 
   // Synchronized Voice Narration (with Graceful Offline Fallback)
   useEffect(() => {
@@ -2124,6 +2138,19 @@ export default function CodeCinema({ setActiveTab, user }) {
       } else if (e.code === 'KeyC') {
         e.preventDefault();
         setCinemaStage(prev => (prev === 'premiere' ? 'playing' : 'premiere'));
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        setTimelineTime(prev => Math.max(0, prev - 5));
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        setTimelineTime(prev => Math.min(chapterDuration, prev + 5));
+      } else if (e.code === 'KeyM') {
+        e.preventDefault();
+        setIsScoreEnabled(prev => {
+          if (prev) cinemaAudio.stopScore();
+          else if (cinemaStage === 'playing') cinemaAudio.startScore();
+          return !prev;
+        });
       } else if (e.code === 'Escape' && isFullscreen) {
         setIsFullscreen(false);
       }
@@ -2135,7 +2162,7 @@ export default function CodeCinema({ setActiveTab, user }) {
   const areCurtainsClosed = cinemaStage === 'premiere';
 
   return (
-    <div className={`min-h-screen bg-[#060608] text-[#ede8de] font-serif selection:bg-[#d4af37]/30 selection:text-[#fff4d6] transition-all flex flex-col justify-between overflow-x-hidden ${isFullscreen ? 'fixed inset-0 z-50 p-0 bg-black' : 'p-3 sm:p-6 lg:p-8 pb-32 sm:pb-36 lg:pb-24'}`}>
+    <div className={`min-h-screen ${lightsDimmed && !areCurtainsClosed ? 'bg-[#020203]' : 'bg-[#060608]'} text-[#ede8de] font-serif selection:bg-[#d4af37]/30 selection:text-[#fff4d6] transition-all flex flex-col justify-between overflow-x-hidden ${isFullscreen ? 'fixed inset-0 z-50 p-0 bg-black' : 'p-3 sm:p-6 lg:p-8 pb-32 sm:pb-36 lg:pb-24'}`}>
       
       {/* ─── AUDITORIUM PROSCENIUM ARCH & CEILING ─── */}
       <div className="w-full max-w-7xl mx-auto flex flex-col items-center relative z-20">
@@ -2242,6 +2269,109 @@ export default function CodeCinema({ setActiveTab, user }) {
 
         {/* 🎬 THE PROSCENIUM FRAME & 2.39:1 CURVED SILVER SCREEN 🎬 */}
         <div className={`w-full relative overflow-hidden bg-black shadow-[0_30px_100px_rgba(0,0,0,0.98)] border border-[#2b2520] ${isFullscreen ? 'h-[78vh]' : 'h-[440px] sm:h-[490px] md:h-[530px] rounded-2xl'}`}>
+          {/* 2.39:1 Anamorphic Cinema Letterbox Bars & Projector Vignette */}
+          {isWidescreen && !areCurtainsClosed && (
+            <>
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-3 sm:h-4 bg-black/95 z-20 border-b border-[#d4af37]/10" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3 sm:h-4 bg-black/95 z-20 border-t border-[#d4af37]/10" />
+              <div className="pointer-events-none absolute inset-0 z-10 shadow-[inset_0_0_90px_rgba(0,0,0,0.85)]" />
+            </>
+          )}
+          {/* Cinema Closed Captions / Subtitles */}
+          {showSubtitles && !areCurtainsClosed && !showEndCredits && !showIntermissionQuiz && (cinemaStage === 'playing' || cinemaStage === 'paused') && effectiveNarration && (
+            <div className="pointer-events-none absolute inset-x-4 sm:inset-x-12 bottom-6 sm:bottom-8 z-30 flex justify-center">
+              <div className="max-w-3xl px-4 py-2 rounded-lg bg-black/80 backdrop-blur-sm border border-[#d4af37]/25 text-center shadow-xl">
+                <p className="text-xs sm:text-sm font-sans font-medium text-[#fff4d6] leading-snug tracking-wide">
+                  {effectiveNarration}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Intermission "Plot Twist" Quiz */}
+          {showIntermissionQuiz && (
+            <div className="absolute inset-0 z-40 bg-black/90 backdrop-blur-md flex items-center justify-center p-6">
+              <div className="max-w-lg w-full rounded-2xl bg-[#100f16] border border-[#d4af37]/40 p-6 text-center space-y-4 shadow-2xl">
+                <div className="text-[10px] font-mono uppercase tracking-[0.25em] text-[#d4af37]">
+                  Intermission • Director's Checkpoint
+                </div>
+                <h3 className="text-lg font-bold text-[#fff4d6]">
+                  Why does {chapter.title || 'this act'} matter at runtime?
+                </h3>
+                <div className="grid grid-cols-1 gap-2 text-left">
+                  {[
+                    { id: 'a', label: 'It prevents blocking the main execution thread / preserves O(n) or O(log n) flow.', correct: true },
+                    { id: 'b', label: 'It bypasses memory allocation completely with zero state.', correct: false }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      onClick={() => setQuizAnswered(opt.correct ? 'correct' : 'wrong')}
+                      className={`p-3 rounded-xl border text-xs font-sans transition-all cursor-pointer ${
+                        quizAnswered === null
+                          ? 'bg-[#181620] border-[#2b2520] text-[#ede8de] hover:border-[#d4af37]/60'
+                          : opt.correct
+                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                            : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center justify-center gap-3 pt-2">
+                  <button
+                    onClick={() => {
+                      setShowIntermissionQuiz(false);
+                      handleNextChapter();
+                    }}
+                    className="px-5 py-2 rounded-lg bg-[#d4af37] text-[#1a140d] text-xs font-mono font-bold hover:bg-[#e5c158] cursor-pointer"
+                  >
+                    Continue to Act {selectedChapterIndex + 2} →
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Rolling Cinema End Credits */}
+          {showEndCredits && (
+            <div className="absolute inset-0 z-40 bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center space-y-5">
+              <div className="text-[10px] font-mono uppercase tracking-[0.35em] text-[#d4af37]">
+                Fin • End Credits
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#fff4d6] tracking-wide">
+                {film.title}
+              </h2>
+              <div className="space-y-1.5 text-xs font-mono text-[#c2b6a2]">
+                <p>Directed by <span className="text-[#d4af37]">Lumixora CodeCinema</span></p>
+                <p>Runtime Engine <span className="text-[#ede8de]">{film.language || 'Architecture'}</span></p>
+                <p>Acts Completed <span className="text-emerald-400">{film.chapters.length} / {film.chapters.length}</span></p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  onClick={() => {
+                    setShowEndCredits(false);
+                    setSelectedChapterIndex(0);
+                    setTimelineTime(0);
+                    setCinemaStage('playing');
+                  }}
+                  className="px-4 py-2 rounded-lg border border-[#d4af37]/40 bg-[#181620] text-[#d4af37] text-xs font-mono font-bold hover:bg-[#252130] cursor-pointer"
+                >
+                  ↺ Watch Again
+                </button>
+                <button
+                  onClick={() => {
+                    setShowEndCredits(false);
+                    setSelectedFilmIndex((prev) => (prev + 1) % allFilms.length);
+                    setSelectedChapterIndex(0);
+                  }}
+                  className="px-5 py-2 rounded-lg bg-[#d4af37] text-[#1a140d] text-xs font-mono font-bold hover:bg-[#e5c158] cursor-pointer"
+                >
+                  Play Next Feature →
+                </button>
+              </div>
+            </div>
+          )}
           
           {/* Top 35mm Perforated Letterbox Strip */}
           <div className="absolute top-0 left-0 right-0 h-6 bg-[#0a0a0c] z-30 flex items-center justify-between px-3 border-b border-[#1f1d24] pointer-events-none select-none">
@@ -2422,6 +2552,18 @@ export default function CodeCinema({ setActiveTab, user }) {
                         );
                       })}
                     </div>
+                  </div>
+                  {/* Live Execution & Variable Watch Strip */}
+                  <div className="px-4 py-2 border-t border-[#2b2520] bg-[#0a0910] flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-[#a69882]">
+                    <span>
+                      Line <strong className="text-[#d4af37]">{Math.min(fullCode.split('\n').length, Math.floor(progressRatio * fullCode.split('\n').length) + 1)}</strong>/{fullCode.split('\n').length}
+                    </span>
+                    <span>
+                      Progress <strong className="text-emerald-400">{Math.round(progressRatio * 100)}%</strong>
+                    </span>
+                    <span>
+                      Speed <strong className="text-[#fff4d6]">{playbackSpeed}x</strong>
+                    </span>
                   </div>
                 </div>
               </div>
@@ -2627,6 +2769,35 @@ export default function CodeCinema({ setActiveTab, user }) {
             >
               <GitBranch className="w-3.5 h-3.5" />
               <span>Fork Scene</span>
+            </button>
+
+            {/* Cinema Subtitles (CC) & 2.39:1 Letterbox Toggle */}
+            <button
+              onClick={() => setShowSubtitles(prev => !prev)}
+              className={`px-2.5 py-2 rounded-lg border text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                showSubtitles ? 'bg-[#d4af37]/20 border-[#d4af37]/40 text-[#d4af37]' : 'bg-[#181620] border-[#2b2520] text-[#7d7568]'
+              }`}
+              title="Toggle Cinema Subtitles (CC)"
+            >
+              CC
+            </button>
+            <button
+              onClick={() => setIsWidescreen(prev => !prev)}
+              className={`px-2.5 py-2 rounded-lg border text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                isWidescreen ? 'bg-[#d4af37]/20 border-[#d4af37]/40 text-[#d4af37]' : 'bg-[#181620] border-[#2b2520] text-[#7d7568]'
+              }`}
+              title="Toggle 2.39:1 Anamorphic Letterbox"
+            >
+              2.39:1
+            </button>
+            <button
+              onClick={() => setLightsDimmed(prev => !prev)}
+              className={`px-2.5 py-2 rounded-lg border text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                lightsDimmed ? 'bg-[#d4af37]/20 border-[#d4af37]/40 text-[#d4af37]' : 'bg-[#181620] border-[#2b2520] text-[#7d7568]'
+              }`}
+              title="Dim Theater Lights"
+            >
+              Lights
             </button>
 
             {/* Audio Score Toggle */}

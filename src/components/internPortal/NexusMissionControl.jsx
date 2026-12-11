@@ -70,7 +70,16 @@ export default function NexusMissionControl({
   };
 
   // Real-time calculation of authentic stats
-  const completedCount = submissions.filter(s => s.status === 'approved' || (s.score && Number(s.score) >= 70)).length;
+  const targetEmail = (session?.email || '').toLowerCase().trim();
+  const targetId = (session?.uid || session?.id || '').toLowerCase().trim();
+  const internSubmissions = submissions.filter((s) => {
+    const subEmail = (s.internEmail || s.email || '').toLowerCase().trim();
+    const subId = (s.internId || s.uid || s.userId || '').toLowerCase().trim();
+    if (targetId && subId) return subId === targetId;
+    if (targetEmail && subEmail) return subEmail === targetEmail;
+    return !targetId && !targetEmail;
+  });
+  const completedCount = internSubmissions.filter(s => s.status === 'approved' || (s.score && Number(s.score) >= 70)).length;
   const submittedCount = submissions.length;
   const tasksDisplay = `${completedCount} / 2`;
   const deliverablesPercent = Math.min(100, Math.round((completedCount / 2) * 100));

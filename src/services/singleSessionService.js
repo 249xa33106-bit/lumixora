@@ -7,7 +7,7 @@
  */
 import { supabase } from '../config/supabase';
 import { db } from '../config/firebase';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, updateDoc } from 'firebase/firestore';
 import { isFounderEmail } from '../utils/authSecurity';
 
 export const LOCAL_SESSION_ID_KEY = 'lumixora_single_session_id';
@@ -102,15 +102,12 @@ export const claimSingleActiveSession = async (user) => {
 
   const uid = user.uid || user.id;
   if (db && uid) {
-    setDoc(
-      doc(db, 'users', String(uid)),
-      {
-        activeSessionId: sessionId,
-        activeDeviceLabel: deviceLabel,
-        activeSessionIssuedAt: issuedAt,
-      },
-      { merge: true }
-    ).catch(() => {});
+    // Only update existing user documents (never create email-less/nameless phantom docs in Firestore)
+    updateDoc(doc(db, 'users', String(uid)), {
+      activeSessionId: sessionId,
+      activeDeviceLabel: deviceLabel,
+      activeSessionIssuedAt: issuedAt,
+    }).catch(() => {});
   }
 
   return payload;
