@@ -3,10 +3,11 @@ import {
   X, CheckCircle2, Award, AlertCircle, ExternalLink, FileText, 
   Sparkles, Check, CheckCheck, Send, Star, User, Clock, 
   Sliders, ShieldCheck, ChevronRight, RotateCcw, MessageSquare,
-  ThumbsUp, ShieldAlert, BookOpen, Layers, CheckSquare
+  ThumbsUp, ShieldAlert, BookOpen, Layers, CheckSquare, Mail, RefreshCw
 } from 'lucide-react';
 import { notifyFounder } from '../services/founderNotificationService';
 import { saveInternSubmissionToDb } from '../services/internTasksService';
+import { sendEmail } from '../services/lumixoraEmailService';
 
 const LEAD_SIGNATORIES = [
   { name: 'Shaik Sowban', role: 'Founder & CEO', org: 'Lumixora Engineering Council' },
@@ -87,6 +88,8 @@ export default function EvaluatorReviewDrawer({
   };
   const [leadFeedback, setLeadFeedback] = useState('');
   const [leadSignatory, setLeadSignatory] = useState(role?.leadName?.split('&')[0]?.trim() || 'Shaik Sowban');
+  const [isMailingIntern, setIsMailingIntern] = useState(false);
+  const [mailStatus, setMailStatus] = useState(null);
   const [isSavedSuccess, setIsSavedSuccess] = useState(false);
 
   // Active target intern
@@ -244,6 +247,70 @@ export default function EvaluatorReviewDrawer({
       setIsSavedSuccess(false);
       onClose();
     }, 1200);
+  };
+
+  const handleSendFeedbackMail = async () => {
+    const targetEmail = (submission?.internEmail || activeIntern?.email || '').trim();
+    if (!targetEmail || !targetEmail.includes('@')) {
+      setMailStatus({ type: 'error', text: 'No valid email address found for this intern.' });
+      return;
+    }
+
+    setIsMailingIntern(true);
+    setMailStatus(null);
+    const feedbackText = leadFeedback.trim() || 'Approved & Signed by Track Lead.';
+    const statusLabel = reviewStatus === 'revisions' ? 'Revisions Requested' : 'Approved';
+    const taskName = activeDeliverable?.title || 'Weekly Sprint Task';
+    const internName = activeIntern?.name || 'Intern';
+
+    try {
+      const result = await sendEmail({
+        to: targetEmail,
+        toName: internName,
+        senderType: 'careers',
+        customSubject: `[Lumixora Intern] Evaluation & Feedback: ${taskName} (${reviewScore}/100)`,
+        customText: `Hi ${internName},\n\nYour submission for "${taskName}" has been evaluated.\n\nScore: ${reviewScore} / 100\nStatus: ${statusLabel}\nEvaluated By: ${leadSignatory}\n\nFeedback:\n${feedbackText}\n\nBest regards,\nLumixora Engineering Council`,
+        customHtml: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #090d18; color: #f1f5f9; border-radius: 16px; border: 1px solid #1e293b; overflow: hidden;">
+            <div style="padding: 24px; background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%); border-bottom: 1px solid #1e293b;">
+              <div style="font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #34d399;">LUMIXORA INTERNSHIP PORTAL</div>
+              <h2 style="margin: 6px 0 0; font-size: 20px; color: #ffffff;">Evaluation &amp; Feedback Report</h2>
+            </div>
+            <div style="padding: 24px; space-y: 16px;">
+              <p style="margin: 0 0 16px; font-size: 14px; color: #cbd5e1;">Hi <strong style="color: #ffffff;">${internName}</strong>,</p>
+              <p style="margin: 0 0 16px; font-size: 14px; color: #cbd5e1;">Your submission for <strong style="color: #ffffff;">${taskName}</strong> has been reviewed.</p>
+              <div style="display: flex; gap: 12px; margin-bottom: 20px;">
+                <div style="flex: 1; background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 14px;">
+                  <div style="font-size: 11px; color: #94a3b8; text-transform: uppercase; font-weight: 700;">Score</div>
+                  <div style="font-size: 24px; font-weight: 900; color: #34d399; margin-top: 4px;">${reviewScore} / 100</div>
+                </div>
+                <div style="flex: 1; background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 14px;">
+                  <div style="font-size: 11px; color: #94a3b8; text-transform: uppercase; font-weight: 700;">Status</div>
+                  <div style="font-size: 16px; font-weight: 800; color: ${reviewStatus === 'revisions' ? '#fbbf24' : '#34d399'}; margin-top: 8px;">${statusLabel}</div>
+                </div>
+              </div>
+              <div style="background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 16px; margin-bottom: 20px;">
+                <div style="font-size: 11px; color: #94a3b8; text-transform: uppercase; font-weight: 700; margin-bottom: 6px;">Mentor Feedback</div>
+                <div style="font-size: 14px; color: #e2e8f0; line-height: 1.6;">${feedbackText.replace(/\n/g, '<br/>')}</div>
+              </div>
+              <div style="font-size: 12px; color: #94a3b8; border-top: 1px solid #1e293b; padding-top: 14px;">
+                Authorized Signatory: <strong style="color: #ffffff;">${leadSignatory}</strong>
+              </div>
+            </div>
+          </div>
+        `
+      });
+
+      if (result?.success) {
+        setMailStatus({ type: 'success', text: `Feedback & score emailed to ${targetEmail}` });
+      } else {
+        setMailStatus({ type: 'error', text: result?.error || 'Email queued or failed to send.' });
+      }
+    } catch (err) {
+      setMailStatus({ type: 'error', text: err.message || 'Failed to send email.' });
+    } finally {
+      setIsMailingIntern(false);
+    }
   };
 
   return (
@@ -697,14 +764,45 @@ export default function EvaluatorReviewDrawer({
             </div>
 
             {/* Action Buttons */}
-            <div className="pt-2">
-              <button
-                type="submit"
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-500 hover:opacity-95 text-black font-black text-xs shadow-xl shadow-emerald-500/20 transition-all cursor-pointer flex items-center justify-center gap-2"
-              >
-                <ShieldCheck className="w-4 h-4 text-black" />
-                <span>Save Grade & Issue Lead Sign-Off</span>
-              </button>
+            <div className="pt-2 space-y-2.5">
+              {mailStatus && (
+                <div className={`p-2.5 rounded-xl border text-xs flex items-center gap-2 ${
+                  mailStatus.type === 'success'
+                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                    : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+                }`}>
+                  {mailStatus.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{mailStatus.text}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleSendFeedbackMail}
+                  disabled={isMailingIntern}
+                  className="w-full py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-cyan-400/30 text-cyan-300 font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {isMailingIntern ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Mail className="w-4 h-4" />
+                  )}
+                  <span>{isMailingIntern ? 'Sending Mail...' : 'Mail Feedback & Score'}</span>
+                </button>
+
+                <button
+                  type="submit"
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-500 hover:opacity-95 text-black font-black text-xs shadow-xl shadow-emerald-500/20 transition-all cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <ShieldCheck className="w-4 h-4 text-black" />
+                  <span>Save Grade & Issue Sign-Off</span>
+                </button>
+              </div>
             </div>
 
           </form>
