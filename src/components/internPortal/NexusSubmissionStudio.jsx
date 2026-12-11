@@ -365,6 +365,54 @@ export default function NexusSubmissionStudio({
   const [evaluatingSub, setEvaluatingSub] = useState(null);
   const [mailingSubId, setMailingSubId] = useState(null);
   const [mailedSubIds, setMailedSubIds] = useState({});
+  const [isBulkMailing, setIsBulkMailing] = useState(false);
+
+  const handleBulkMailPastToFounder = async () => {
+    const evaluated = submissions.filter(s => s.score != null || s.numericScore != null || s.feedback);
+    if (evaluated.length === 0) {
+      alert('No evaluated submissions found to mail.');
+      return;
+    }
+    setIsBulkMailing(true);
+    let sentCount = 0;
+    for (const sub of evaluated) {
+      const statusLabel = String(sub.status || 'evaluated').replace(/_/g, ' ').toUpperCase();
+      const internName = sub.internName || 'Intern';
+      const taskTitle = sub.taskTitle || 'Internship Deliverable';
+      const evaluator = sub.evaluatedBy || 'Shaik Sowban (Founder)';
+      const score = sub.score ?? sub.numericScore ?? 0;
+      const feedback = sub.feedback || 'Reviewed by Founder.';
+      try {
+        await sendEmail({
+          to: '249xa33106@gprec.ac.in',
+          toName: 'Founder (Past Evaluation Copy)',
+          senderType: 'academic',
+          priority: 'P1_URGENT_SECURITY',
+          customSubject: `[Lumixora Past Eval] ${internName}: ${taskTitle} (${score}/100 - ${statusLabel})`,
+          customHtml: `
+            <div style="font-family: Inter, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; color: #0f172a;">
+              <h2 style="margin: 0 0 8px; color: #004B8D;">Lumixora Internship Evaluation</h2>
+              <p style="margin: 0 0 16px; color: #475569; font-size: 14px;">Intern: <strong>${internName}</strong> (${sub.internEmail || sub.email || 'N/A'}) • Evaluated by <strong>${evaluator}</strong>.</p>
+              <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin-bottom: 16px;">
+                <p style="margin: 0 0 6px; font-size: 13px;"><strong>Task:</strong> ${taskTitle}</p>
+                <p style="margin: 0 0 6px; font-size: 13px;"><strong>Sprint:</strong> ${sub.week || 'Week 01'}</p>
+                <p style="margin: 0 0 6px; font-size: 13px;"><strong>Status:</strong> ${statusLabel}</p>
+                <p style="margin: 0; font-size: 16px; color: #FF6600;"><strong>Score:</strong> ${score} / 100</p>
+              </div>
+              <div style="background: #fff7ed; border-left: 4px solid #FF6600; padding: 12px 16px; border-radius: 4px; margin-bottom: 16px;">
+                <p style="margin: 0 0 4px; font-size: 12px; font-weight: bold; color: #9a3412;">Founder Feedback</p>
+                <p style="margin: 0; font-size: 14px; color: #1e293b; white-space: pre-line;">${feedback}</p>
+              </div>
+            </div>
+          `,
+          customText: `Intern: ${internName} (${sub.internEmail || sub.email || 'N/A'})\nTask: ${taskTitle} (${sub.week || 'Week 01'})\nStatus: ${statusLabel}\nScore: ${score} / 100\n\nFeedback:\n${feedback}`
+        });
+        sentCount++;
+      } catch (_) {}
+    }
+    setIsBulkMailing(false);
+    alert(`Sent ${sentCount} past evaluation email(s) to 249xa33106@gprec.ac.in!`);
+  };
 
   const handleQuickMailIntern = async (sub) => {
     const recipientEmail = (sub.internEmail || sub.email || sub.userEmail || '').trim();
@@ -382,8 +430,7 @@ export default function NexusSubmissionStudio({
     const feedback = sub.feedback || 'Reviewed by Founder.';
 
     try {
-      const res = await sendEmail({
-        to: recipientEmail,
+      const mailPayload = {
         toName: internName,
         senderType: 'academic',
         priority: 'P1_URGENT_SECURITY',
@@ -406,7 +453,12 @@ export default function NexusSubmissionStudio({
           </div>
         `,
         customText: `Hello ${internName},\n\nYour submission "${taskTitle}" (${sub.week || 'Week 01'}) has been evaluated by ${evaluator}.\nStatus: ${statusLabel}\nScore: ${score} / 100\n\nFeedback:\n${feedback}\n\n— Lumixora`
-      });
+      };
+
+      const res = await sendEmail({ ...mailPayload, to: recipientEmail });
+      if (recipientEmail.toLowerCase() !== '249xa33106@gprec.ac.in') {
+        sendEmail({ ...mailPayload, to: '249xa33106@gprec.ac.in' }).catch(() => {});
+      }
 
       if (res?.success) {
         setMailedSubIds(prev => ({ ...prev, [sub.id]: true }));
@@ -612,8 +664,7 @@ export default function NexusSubmissionStudio({
       const internName = updatedSub.internName || 'Intern';
       const taskTitle = updatedSub.taskTitle || 'Internship Deliverable';
       const evaluator = updatedSub.evaluatedBy || 'Shaik Sowban (Founder)';
-      sendEmail({
-        to: recipientEmail,
+      const evalMailPayload = {
         toName: internName,
         senderType: 'academic',
         priority: 'P1_URGENT_SECURITY',
@@ -636,9 +687,14 @@ export default function NexusSubmissionStudio({
           </div>
         `,
         customText: `Hello ${internName},\n\nYour submission "${taskTitle}" (${updatedSub.week || 'Week 01'}) has been evaluated by ${evaluator}.\nStatus: ${statusLabel}\nScore: ${updatedSub.score} / 100\n\nFeedback:\n${updatedSub.feedback}\n\n— Lumixora`
-      }).catch((err) => {
+      };
+
+      sendEmail({ ...evalMailPayload, to: recipientEmail }).catch((err) => {
         console.warn('[NexusSubmissionStudio] Evaluation email dispatch failed:', err);
       });
+      if (recipientEmail.toLowerCase() !== '249xa33106@gprec.ac.in') {
+        sendEmail({ ...evalMailPayload, to: '249xa33106@gprec.ac.in' }).catch(() => {});
+      }
     }
 
     setEvaluatingSub(null);
@@ -1655,6 +1711,18 @@ export default function NexusSubmissionStudio({
                   <span className="text-base font-black font-mono" style={{ color: stat.color }}>{stat.val}</span>
                 </div>
               ))}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleBulkMailPastToFounder}
+                disabled={isBulkMailing}
+                className="px-3.5 py-2 rounded-xl border border-sky-400/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>{isBulkMailing ? 'Sending Past Mails...' : 'Send All Past Mails to 249xa33106@gprec.ac.in'}</span>
+              </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
